@@ -31,25 +31,27 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
     of several components:
 
         • node-state creator backbone:
-            A single-layer GRU node update block applied at every decoding step to propagate
-            information among already generated nodes.
+            A one-step GRU transform of a node's aggregated parent states with
+            zero initial hidden state. The decoder uses equal GRU input and
+            hidden widths. Nodes without parents use the decoder initial state.
 
         • parent_logit_mlp:
             A module that computes logits for possible parents of the newly
             generated node. Inputs are:
                 - states of existing nodes,
                 - latent vector z.
+            For t candidates the head returns a tensor of shape [t] or [t, 1].
 
         • decoder_init:
-            Optional network mapping latent z → initial hidden state for node 0.
+            Optional network mapping latent z to a vector of width hidden_dim.
 
         • cover selection:
             Accepting a parent blocks its strict ancestors as candidates for
             the same child, so each column contains only cover relations.
 
         • node_feature_decoder:
-            Optional head that decodes final node representations into explicit
-            node‑feature vectors.
+            Optional head that maps the full node state matrix to a feature
+            matrix with one row per node.
 
     The module can operate in training mode using teacher forcing, or in evaluation
     mode by sampling parent sets autoregressively. It outputs:
@@ -100,10 +102,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 },
             "gru_aggregation_method": {
                 "type": "string",
-                "description": "Aggregation method for NodeUpdateGRU"
+                "description": "Aggregation method for NodeUpdateGRU",
+                "enum": list(NodeUpdateGRU.aggregation_methods)
             },
             "gru_pooling_mlp_type": {
-                "description": "Optional MLP used when GRU pooling aggregation='mlp'"
+                "description": "Custom reducer of the full parent matrix when gru_aggregation_method='mlp'."
             },
             "gru_pooling_mlp_args": {
                 "type": "array",
@@ -233,7 +236,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         self.gru_args = gru_args
         self.gru_kwargs = gru_kwargs
         self.gru_aggregation_method = gru_aggregation_method
-        self.gru_pooling_mlp_type = gru_pooling_mlp_type
+        object.__setattr__(self, "gru_pooling_mlp_type", gru_pooling_mlp_type)
         self.gru_pooling_mlp_args = gru_pooling_mlp_args
         self.gru_pooling_mlp_kwargs = gru_pooling_mlp_kwargs
 
@@ -266,6 +269,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             pooling_mlp_kwargs=gru_pooling_mlp_kwargs,
         )
 
+        if self.node_updater.in_dim != self.node_updater.hidden_dim:
+            raise ValueError(
+                "AutoregressiveDecoder gru_args must specify equal input_dim and hidden_dim."
+            )
+
         # parent logits
         self.parent_logit_mlp = instantiate_type(
             parent_logit_mlp_type,
@@ -291,9 +299,14 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
     def init_state(self, z: torch.Tensor) -> torch.Tensor:
         """Initialize decoder hidden state from latent z."""
-        if self.decoder_init is None:
-            return z
-        return self.decoder_init(z)
+        state = z if self.decoder_init is None else self.decoder_init(z)
+        width = self.node_updater.hidden_dim
+        if not isinstance(state, torch.Tensor) or state.shape != (width,):
+            raise ValueError(
+                f"AutoregressiveDecoder decoder_init must produce a hidden vector of shape [{width}]. "
+                "Provide an explicit initializer when the latent width differs."
+            )
+        return state
 
     def forward(
         self,
@@ -437,37 +450,24 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         return target.to(device=z.device, dtype=torch.bool), size
 
     def _decode_graph(self, z, teacher_forcing_targets, N_max, graph_index):
-        # initial structures
         h0 = self.init_state(z)
-        hprev = h0.clone()
-        node_states = []                        # list of tensors
-        edge_index = []                         # list of (parent, child) tuples
-        step_logprobs = []                      # accumulate per-step log likelihoods during training
-        parent_indices = torch.empty(0, dtype=torch.long, device=h0.device)
+        node_states = [h0]
+        edge_index = []
+        step_logprobs = []
         # ancestors[child, parent] denotes strict reachability.
         ancestors = torch.zeros((N_max, N_max), dtype=torch.bool, device=h0.device)
         decision_count = 0
 
-        # grow nodes 1 .. N_max-1
         for t in range(1, N_max):
-            prev_count = t
-
-            # create new node state
-            if len(parent_indices) == 0:
-                parent_states = torch.empty((0, self.node_updater.hidden_dim), device=h0.device)
-                new_state = h0.clone()
-            else:
-                parent_states = h_prev[parent_indices]
-                new_state = self.node_updater(parent_states)      # GRU creates node state from parent nodes
-            node_states.append(new_state)
-
-            # Prepare inputs for parent_logit_mlp
-            h_prev = torch.stack(node_states, dim=0)
-            z_rep = z.unsqueeze(0).repeat(prev_count, 1)
-            parent_mlp_in = torch.cat([h_prev, z_rep], dim=1)
-
-            # compute parent logits for all previous nodes
-            logits = self.parent_logit_mlp(parent_mlp_in).squeeze(-1)
+            previous_states = torch.stack(node_states, dim=0)
+            parent_mlp_in = torch.cat([previous_states, z.expand(t, -1)], dim=1)
+            logits = self.parent_logit_mlp(parent_mlp_in)
+            if not isinstance(logits, torch.Tensor) or logits.shape not in ((t,), (t, 1)):
+                raise ValueError(
+                    f"AutoregressiveDecoder parent_logit_mlp must return shape [{t}] or [{t}, 1]."
+                )
+            if logits.ndim == 2:
+                logits = logits[:, 0]
             if logits.dtype in (torch.float16, torch.bfloat16):
                 logits = logits.float()
             target = None if teacher_forcing_targets is None else teacher_forcing_targets[:t, t]
@@ -505,19 +505,20 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             ancestors[t] = blocked
             ancestors[t, parent_indices] = True
 
-        if self.node_feature_decoder is not None:
-            # Final GRU update: ensure node_states reflect the full graph including last-node parents
-            if len(parent_indices) == 0:
-                parent_states = torch.empty((0, self.node_updater.hidden_dim), device=h0.device)
-                new_state = h0.clone()
-            else:
-                parent_states = h_prev[parent_indices]
-                new_state = self.node_updater(parent_states)      # GRU creates node state from parent nodes
-            node_states.append(new_state)
+            if t < N_max - 1 or self.node_feature_decoder is not None:
+                new_state = h0
+                if parent_indices.numel():
+                    new_state = self.node_updater(previous_states[parent_indices])
+                node_states.append(new_state)
 
+        X_out = None
+        if self.node_feature_decoder is not None:
             X_out = self.node_feature_decoder(torch.stack(node_states, dim=0))
-        else:
-            X_out = None
+            if not isinstance(X_out, torch.Tensor) or X_out.ndim != 2 or X_out.shape[0] != N_max:
+                raise ValueError(
+                    f"AutoregressiveDecoder node_feature_decoder must return a matrix "
+                    f"with one row per node (expected {N_max})."
+                )
         # Determine whether to compute log-likelihood
         if teacher_forcing_targets is None:
             total_logprob = None

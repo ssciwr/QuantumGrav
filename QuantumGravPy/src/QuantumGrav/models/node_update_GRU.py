@@ -2,9 +2,10 @@
 import torch
 
 from .. import base
+from ..gnn_model import instantiate_type
 
 # quality of life
-from typing import Any
+from typing import Any, Callable
 from pathlib import Path
 from jsonschema import validate
 
@@ -12,31 +13,18 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
     """
     Node-state update module for autoregressive graph decoding.
 
-    This module updates the hidden state of a newly generated node based on the
-    hidden states of its parent nodes. It is designed for decoders that grow
-    graphs sequentially and therefore do not require full message passing over
-    all edges at each step.
+    The updater reduces a nonempty matrix of shape [num_parents, input_dim]
+    to one vector of width input_dim. Mean, sum and max reduce across parents.
+    A custom pooling module receives the full matrix and performs the reduction
+    itself, including any desired permutation invariance.
 
-    The update proceeds in two stages:
-        1. Aggregation of parent node states into a single vector using a
-           permutation-invariant operation (mean, sum, max, or learned pooling).
-        2. A GRU-style update that maps the aggregated parent information to the
-           hidden state of the new node.
-
-    Formally:
-        {h_p}_parents → aggregate → h_agg → GRU → h_new
-
-    where all hidden states live in the same hidden_dim space.
-
-    The module assumes:
-        - parent states are already computed and fixed,
-        - the aggregation output dimension matches the GRU input dimension,
-        - no explicit message passing or edge features are required.
-
-    This design mirrors causal-set sequential growth rules, where a node’s state
-    is determined solely by its immediate ancestors rather than by global graph
-    updates.
+    The GRUCell maps the aggregate to a vector of width hidden_dim in one step
+    with zero initial hidden state. The hidden-to-hidden weights (weight_hh)
+    therefore have no effect and receive zero gradient. The hidden-side
+    biases still participate in the transform.
     """
+
+    aggregation_methods = ("mean", "sum", "max", "mlp")
 
     schema = {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -80,11 +68,11 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
             "aggregation_method": {
                 "type": "string",
                 "description": "Aggregation method for parent states.",
-                "enum": ["mean", "sum", "max", "mlp"]
+                "enum": list(aggregation_methods)
                 },
 
             "pooling_mlp_type": {
-                "description": "MLP used when aggregation='mlp'"
+                "description": "Custom reducer of the full parent matrix when aggregation_method='mlp'."
             },
             "pooling_mlp_args": {
                 "type": "array",
@@ -105,7 +93,7 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         gru_args: list[int],
         gru_kwargs: dict[str, Any] | None = None,
         aggregation_method: str = "mean",
-        pooling_mlp_type: type[torch.nn.Module] | None = None,
+        pooling_mlp_type: type[torch.nn.Module] | torch.nn.Module | Callable | None = None,
         pooling_mlp_args: list[Any] | None = None,
         pooling_mlp_kwargs: dict[str, Any] | None = None,
     ):
@@ -128,8 +116,8 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
             aggregation_method : str
             One of {"mean", "sum", "max", "mlp"}.
 
-            pooling_mlp_type : type | None
-            Optional MLP class used when aggregation_method='mlp'.
+            pooling_mlp_type : type | torch.nn.Module | Callable | None
+            Custom reducer used for aggregation_method='mlp'.
 
             pooling_mlp_args : list[Any] | None
             Positional arguments for the pooling MLP.
@@ -143,9 +131,12 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         self.gru_args = gru_args
         self.gru_kwargs = gru_kwargs
 
+        if aggregation_method not in self.aggregation_methods:
+            raise ValueError(f"NodeUpdateGRU: unknown aggregation_method {aggregation_method!r}.")
         self.aggregation_method = aggregation_method
 
-        self.pooling_mlp_type = pooling_mlp_type
+        # Preserve the configuration spec without registering an instance twice.
+        object.__setattr__(self, "pooling_mlp_type", pooling_mlp_type)
         self.pooling_mlp_args = pooling_mlp_args
         self.pooling_mlp_kwargs = pooling_mlp_kwargs
 
@@ -183,9 +174,8 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         if aggregation_method == "mlp":
             if pooling_mlp_type is None:
                 raise ValueError("pooling_mlp_type must be provided when aggregation_method='mlp'.")
-            self.pooling_mlp = pooling_mlp_type(
-                *(pooling_mlp_args if pooling_mlp_args is not None else []),
-                **(pooling_mlp_kwargs if pooling_mlp_kwargs is not None else {})
+            self.pooling_mlp = instantiate_type(
+                pooling_mlp_type, pooling_mlp_args, pooling_mlp_kwargs
             )
         else:
             self.pooling_mlp = None
@@ -200,57 +190,35 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         self,
         parent_states: torch.Tensor,
     ) -> torch.Tensor:
-        """
-        Aggregate parent hidden states.
-
-        parent_states: Tensor of shape (num_parents, hidden_dim)
-
-        Returns:
-            Tensor of shape (hidden_dim,)
-        """
+        """Reduce a nonempty [num_parents, input_dim] tensor to [input_dim]."""
+        if not isinstance(parent_states, torch.Tensor) or parent_states.ndim != 2:
+            raise ValueError("NodeUpdateGRU parent_states must have rank 2 [num_parents, input_dim].")
+        if parent_states.size(0) == 0:
+            raise ValueError("NodeUpdateGRU parent_states must contain at least one parent.")
+        if parent_states.size(1) != self.in_dim:
+            raise ValueError(
+                f"NodeUpdateGRU parent_states must have width {self.in_dim}, "
+                f"got {parent_states.size(1)}."
+            )
 
         if self.aggregation_method == "mean":
             return parent_states.mean(dim=0)
-
         if self.aggregation_method == "sum":
             return parent_states.sum(dim=0)
-
         if self.aggregation_method == "max":
             return parent_states.max(dim=0).values
-
         if self.aggregation_method == "mlp":
-            return self.pooling_mlp(parent_states)
+            aggregate = self.pooling_mlp(parent_states)
+            if not isinstance(aggregate, torch.Tensor) or aggregate.shape != (self.in_dim,):
+                raise ValueError(
+                    f"NodeUpdateGRU pooling_mlp must reduce parent_states to shape [{self.in_dim}]."
+                )
+            return aggregate
+        raise ValueError(f"NodeUpdateGRU: unknown aggregation_method {self.aggregation_method!r}.")
 
-        raise ValueError(f"Unknown aggregation method '{self.aggregation_method}'.")
-
-    # prepare_input method removed; parent_agg is now passed directly to GRU.
-
-    def forward(
-        self,
-        parent_states: torch.Tensor,
-    ) -> torch.Tensor:
-        """
-        Full node-state update:
-          1. aggregate parent states
-          2. GRU update
-
-        parent_states: (num_parents, hidden_dim)
-        h_prev:        (hidden_dim,)
-        """
-        # Empty parent set is invalid: NodeUpdateGRU is only called when parents exist.
-        if parent_states.size(0) == 0:
-            raise ValueError(
-                "NodeUpdateGRU.forward() received zero parent states, "
-                "but at least one parent is required."
-            )
-        # Dimensionality mismatch check
-        if parent_states.size(1) != self.in_dim:
-            raise ValueError(
-                f"NodeUpdateGRU.forward() received parent_states with wrong feature dimension: "
-                f"expected {self.in_dim}, got {parent_states.size(1)}."
-            )
-        parent_agg = self.aggregate(parent_states)
-        return self.gru(parent_agg)
+    def forward(self, parent_states: torch.Tensor) -> torch.Tensor:
+        """Map the aggregated parents to a node state using zero initial hidden state."""
+        return self.gru(self.aggregate(parent_states))
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "NodeUpdateGRU":

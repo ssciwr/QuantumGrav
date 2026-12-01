@@ -1401,3 +1401,121 @@ def test_cover_score_under_cpu_bfloat16_autocast():
     torch.testing.assert_close(result.log_prob, torch.tensor(-100.0))
     result.log_prob.backward()
     torch.testing.assert_close(decoder.parent_logit_mlp.bias.grad, torch.tensor([-1.0]))
+
+
+def test_decoder_requires_equal_gru_widths():
+    with pytest.raises(ValueError, match="equal input_dim and hidden_dim"):
+        QG.models.AutoregressiveDecoder(gru_args=[3, 2], parent_logit_mlp_type=torch.nn.Identity())
+
+
+@pytest.mark.parametrize("from_config", [False, True])
+def test_decoder_rejects_unknown_aggregation_method(from_config):
+    config = {
+        "gru_args": [2, 2],
+        "gru_aggregation_method": "median",
+        "parent_logit_mlp_type": torch.nn.Linear(4, 1),
+    }
+    decoder_type = QG.models.AutoregressiveDecoder
+    if from_config:
+        with pytest.raises(jsonschema.ValidationError, match="gru_aggregation_method"):
+            decoder_type.from_config(config)
+    else:
+        with pytest.raises(ValueError, match="aggregation_method"):
+            decoder_type(**config)
+
+
+@pytest.mark.parametrize("initializer", [None, torch.nn.Linear(3, 4), lambda z: z[:2][None]])
+def test_decoder_validates_initial_hidden_vector(initializer):
+    decoder = QG.models.AutoregressiveDecoder(
+        gru_args=[2, 2],
+        parent_logit_mlp_type=torch.nn.Linear(5, 1),
+        decoder_init_type=initializer,
+    )
+    with pytest.raises(ValueError, match=r"decoder_init.*shape \[2\]"):
+        decoder.score(torch.ones(3), _cover_target(1, []))
+
+
+def test_vector_and_column_logit_heads_agree_for_single_candidate():
+    def column_head(inputs):
+        return inputs[:, :1]
+
+    decoder = QG.models.AutoregressiveDecoder(gru_args=[2, 2], parent_logit_mlp_type=column_head)
+    latent = torch.tensor([0.75, -0.5])
+    target = _cover_target(2, [(0, 1)])
+    column_score = decoder.score(latent, target)
+    decoder = QG.models.AutoregressiveDecoder(gru_args=[2, 2], parent_logit_mlp_type=lambda x: x[:, 0])
+    vector_score = decoder.score(latent, target)
+    assert vector_score.decision_count == column_score.decision_count == 1
+    torch.testing.assert_close(vector_score.log_prob, column_score.log_prob)
+
+
+@pytest.mark.parametrize("head", [lambda x: x[:, :2], lambda x: x[0, 0], lambda x: x[:, :1, None]])
+def test_decoder_rejects_incorrect_parent_logit_shapes(head):
+    decoder = QG.models.AutoregressiveDecoder(gru_args=[2, 2], parent_logit_mlp_type=head)
+    with pytest.raises(ValueError, match="parent_logit_mlp.*shape"):
+        decoder.score(torch.ones(2), _cover_target(2, []))
+
+
+@pytest.mark.parametrize("head", [lambda x: x[:, 0], lambda x: x[:1]])
+def test_decoder_rejects_incorrect_node_feature_shapes(head):
+    decoder = QG.models.AutoregressiveDecoder(
+        gru_args=[2, 2],
+        parent_logit_mlp_type=torch.nn.Linear(4, 1),
+        node_feature_decoder_type=head,
+    )
+    with pytest.raises(ValueError, match="node_feature_decoder.*one row per node"):
+        decoder.score(torch.ones(2), _cover_target(2, []))
+
+
+def test_decoder_feature_states_include_roots_and_final_node():
+    decoder = QG.models.AutoregressiveDecoder(
+        gru_args=[2, 2],
+        parent_logit_mlp_type=torch.nn.Linear(5, 1),
+        decoder_init_type=lambda z: z[:2],
+        node_feature_decoder_type=torch.nn.Identity,
+    )
+    latent = torch.tensor([0.4, 0.6, 0.8])
+    singleton = decoder.score(latent, _cover_target(1, []))
+    torch.testing.assert_close(singleton.node_features, latent[:2][None])
+
+    result = decoder.score(latent, _cover_target(3, [(0, 2), (1, 2)]))
+    root_states = latent[:2].expand(2, -1)
+    final_state = decoder.node_updater(root_states)
+    torch.testing.assert_close(result.node_features, torch.cat([root_states, final_state[None]]))
+
+
+def test_actual_branching_score_trains_active_decoder_weights():
+    class Pool(torch.nn.Linear):
+        def forward(self, parent_states):
+            return super().forward(parent_states.mean(dim=0))
+
+    pool = Pool(2, 2)
+    decoder = QG.models.AutoregressiveDecoder(
+        gru_args=[2, 2],
+        gru_aggregation_method="mlp",
+        gru_pooling_mlp_type=pool,
+        parent_logit_mlp_type=torch.nn.Linear(5, 1),
+        decoder_init_type=torch.nn.Linear(3, 2),
+    )
+    with torch.no_grad():
+        for parameter in decoder.parameters():
+            parameter.fill_(0.2)
+
+    updater = decoder.node_updater
+    pool_weight_keys = [key for key in decoder.state_dict() if "pooling" in key and key.endswith("weight")]
+    assert pool_weight_keys == ["node_updater.pooling_mlp.weight"]
+    latent = torch.tensor([0.4, 0.6, 0.8])
+    diamond = _cover_target(4, [(0, 1), (0, 2), (1, 3), (2, 3)])
+    decoder.score(latent, diamond).log_prob.backward()
+
+    for parameter in (
+        decoder.decoder_init.weight,
+        pool.weight,
+        updater.gru.weight_ih,
+        updater.gru.bias_ih,
+        updater.gru.bias_hh,
+        decoder.parent_logit_mlp.weight,
+        decoder.parent_logit_mlp.bias,
+    ):
+        assert torch.isfinite(parameter.grad).all()
+        assert torch.count_nonzero(parameter.grad) > 0

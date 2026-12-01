@@ -498,3 +498,48 @@ def test_gru_save_and_load(
     out_after = gru_loaded(parent_states)
     assert torch.allclose(out_before, out_after), \
         "Loaded GRU does not reproduce outputs of the saved GRU."
+
+
+@pytest.mark.parametrize("from_config", [False, True])
+def test_unknown_aggregation_method_rejected_at_construction(from_config):
+    cfg = {"gru_args": [3, 2], "aggregation_method": "median"}
+    constructor = QG.models.NodeUpdateGRU
+    if from_config:
+        with pytest.raises(jsonschema.ValidationError, match="aggregation_method"):
+            constructor.from_config(cfg)
+    else:
+        with pytest.raises(ValueError, match="aggregation_method"):
+            constructor(**cfg)
+
+
+@pytest.mark.parametrize("shape", [(3,), (2, 2, 3)])
+def test_parent_state_rank_validation(shape):
+    updater = QG.models.NodeUpdateGRU(gru_args=[3, 2])
+    with pytest.raises(ValueError, match=r"NodeUpdateGRU parent_states.*rank 2"):
+        updater(torch.ones(shape))
+
+
+@pytest.mark.parametrize("pooling", [torch.nn.Identity(), torch.nn.Linear(3, 3), lambda x: x.mean(0)[:2]])
+def test_custom_pooling_must_return_one_input_width_vector(pooling):
+    updater = QG.models.NodeUpdateGRU(
+        gru_args=[3, 2], aggregation_method="mlp", pooling_mlp_type=pooling
+    )
+    with pytest.raises(ValueError, match=r"NodeUpdateGRU pooling_mlp.*shape \[3\]"):
+        updater(torch.ones(2, 3))
+
+
+def test_updater_uses_zero_hidden_state_with_unequal_widths():
+    updater = QG.models.NodeUpdateGRU(gru_args=[3, 2])
+    with torch.no_grad():
+        for parameter in updater.parameters():
+            parameter.fill_(0.2)
+
+    parents = torch.tensor([[0.5, 0.75, 1.0], [1.25, 1.5, 1.75]])
+    result = updater(parents)
+    torch.testing.assert_close(result, updater.gru(parents.mean(0), torch.zeros(2)))
+    with torch.no_grad():
+        updater.gru.weight_hh.fill_(2.0)
+    torch.testing.assert_close(result, updater(parents))
+    updater(parents).sum().backward()
+    torch.testing.assert_close(updater.gru.weight_hh.grad, torch.zeros_like(updater.gru.weight_hh))
+    assert torch.count_nonzero(updater.gru.bias_hh.grad) > 0
