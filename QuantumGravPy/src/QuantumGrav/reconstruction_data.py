@@ -1,7 +1,7 @@
 """Adapter for the sample-first padded Zarr reconstruction schema."""
 
 import heapq
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +30,7 @@ class ReconstructionDataset(QGDataset):
         output: str | Path,
         *,
         node_features: Sequence[str] = (),
+        supervised_features: Mapping[str, str | None] | None = None,
         encoder_connectivity: str = "links",
         float_type: torch.dtype = torch.float32,
     ):
@@ -45,6 +46,16 @@ class ReconstructionDataset(QGDataset):
             raise ValueError("node_features must contain nonempty Zarr field names.")
         if len(set(self.node_features)) != len(self.node_features):
             raise ValueError("node_features must not contain duplicate field names.")
+        if supervised_features is not None and (
+            not isinstance(supervised_features, Mapping)
+            or any(
+                not isinstance(name, str) or not name
+                or (mask is not None and (not isinstance(mask, str) or not mask))
+                for name, mask in supervised_features.items()
+            )
+        ):
+            raise ValueError("supervised_features must map Zarr column names to mask names or None.")
+        self.supervised_features = dict(supervised_features or {})
         if not float_type.is_floating_point:
             raise ValueError("float_type must be floating point.")
         self.encoder_connectivity = encoder_connectivity
@@ -144,6 +155,27 @@ class ReconstructionDataset(QGDataset):
                     f"{location}: feature {name!r} must be numeric with shape "
                     "[samples, Nmax] or [samples, Nmax, channels]."
                 )
+        for name, mask_name in self.supervised_features.items():
+            array = group.get(name)
+            if (
+                not isinstance(array, zarr.Array)
+                or array.shape != (sample_count, width)
+                or array.dtype.kind not in "iuf"
+            ):
+                raise ValueError(
+                    f"{location}: supervised feature {name!r} must be a real [samples, Nmax] array."
+                )
+            if mask_name is not None:
+                mask = group.get(mask_name)
+                if (
+                    not isinstance(mask, zarr.Array)
+                    or mask.shape != array.shape
+                    or mask.dtype.kind not in "biu"
+                ):
+                    raise ValueError(
+                        f"{location}: mask {mask_name!r} for {name!r} must be a Boolean "
+                        "or binary integer [samples, Nmax] array."
+                    )
         return sample_count
 
     def _read_sample(
@@ -197,7 +229,7 @@ class ReconstructionDataset(QGDataset):
         x = torch.cat(features, dim=1) if features else torch.ones((count, 1), dtype=float_type)
         link_edge_index = torch.from_numpy(np.stack(np.nonzero(covers))).long()
         encoder_edges = covers if self.encoder_connectivity == "links" else reachable
-        return Data(
+        sample = Data(
             x=x,
             edge_index=torch.from_numpy(np.stack(np.nonzero(encoder_edges))).long(),
             link_edge_index=link_edge_index,
@@ -205,6 +237,46 @@ class ReconstructionDataset(QGDataset):
             sample_id=sample_id,
             node_permutation=torch.tensor(permutation, dtype=torch.long),
         )
+        if self.supervised_features:
+            targets, masks = [], []
+            for name, mask_name in self.supervised_features.items():
+                values = np.asarray(group[name][idx, :count])[permutation]
+                valid = ~np.isnan(values)
+                if mask_name is not None:
+                    raw_mask = np.asarray(group[mask_name][idx, :count])[permutation]
+                    if not np.all((raw_mask == 0) | (raw_mask == 1)):
+                        raise ValueError(f"{sample_id}: feature mask {mask_name!r} must be binary.")
+                    valid &= raw_mask.astype(bool)
+                target = torch.from_numpy(np.where(valid, values, 0).astype(np.float64))
+                target = target.to(dtype=float_type)
+                if not bool(torch.isfinite(target).all()):
+                    raise ValueError(
+                        f"{sample_id}: unmasked feature {name!r} must be finite in {float_type}."
+                    )
+                targets.append(target)
+                masks.append(torch.from_numpy(valid))
+            sample.feature_target = torch.stack(targets, dim=1)
+            sample.feature_mask = torch.stack(masks, dim=1)
+        return sample
+
+
+def ordered_link_depths(links: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Return exact past and future depths in edge-count units for a completed cover."""
+    if links.ndim != 2 or links.shape[0] != links.shape[1] or links.dtype != torch.bool:
+        raise ValueError("Ordered links must be a square Boolean matrix.")
+    edges = links.nonzero().tolist()
+    size = len(links)
+    past, future = [0] * size, [0] * size
+    for source, dest in edges:
+        if source >= dest:
+            raise ValueError("Ordered links must point forward in topological order.")
+        past[dest] = max(past[dest], past[source] + 1)
+    for source, dest in reversed(edges):
+        future[source] = max(future[source], future[dest] + 1)
+    return (
+        torch.tensor(past, dtype=torch.long, device=links.device),
+        torch.tensor(future, dtype=torch.long, device=links.device),
+    )
 
 
 def _topological_order(matrix: np.ndarray, sample_id: str) -> list[int]:

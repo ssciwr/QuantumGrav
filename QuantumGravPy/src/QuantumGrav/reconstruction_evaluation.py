@@ -12,7 +12,7 @@ import torch
 from torch_geometric.data import Batch
 
 from .models.autoregressive_decoder import AutoregressiveDecoder
-from .models.causal_set_autoencoder import CausalSetAutoencoder
+from .models.causal_set_autoencoder import CausalSetAutoencoder, masked_feature_mse
 from .models.embedding_to_latent import LatentMode, posterior_kl_per_dimension
 from .reconstruction_data import _closure_and_covers, batch_to_link_targets
 
@@ -275,6 +275,7 @@ class ReconstructionEvaluator:
         *,
         latent_mode: LatentMode | None = None,
         density: DensityBaseline | None = None,
+        split: str | None = None,
     ) -> dict:
         """Score observed prefixes and compare target-free model and baseline rollouts."""
         summaries = {
@@ -284,10 +285,15 @@ class ReconstructionEvaluator:
         if density is not None:
             summaries["density"] = defaultdict(_ReconstructionSummary)
         nlls, counts, posterior_means, per_dim_kl = [], [], [], []
+        if split not in (None, "train", "validation", "test"):
+            raise ValueError("split must be 'train', 'validation', or 'test'.")
+        observed_features, free_features = [], []
+        feature_graphs = valid_feature_count = 0
         score_rng = _generator(self.device, self.seed)
         rollout_rng = _generator(self.device, self.seed)
         zero_rng = _generator(self.device, self.seed)
         density_rng = _generator("cpu", self.seed)
+        has_feature_head = model.decoder.node_feature_decoder is not None
         with _evaluation_mode(model):
             latent_mode = model.latent.resolve_latent_mode(latent_mode)
             for batch in data_loader:
@@ -295,11 +301,22 @@ class ReconstructionEvaluator:
                     single = Batch.from_data_list([graph]).to(self.device)
                     size = single.num_nodes
                     rollout = {name: [] for name in summaries}
+                    feature_target, feature_mask = None, None
+                    if has_feature_head:
+                        feature_target = getattr(single, "feature_target", None)
+                        feature_mask = getattr(single, "feature_mask", None)
+                        if (feature_target is None) != (feature_mask is None):
+                            raise ValueError("Supervised evaluation requires feature_target and feature_mask.")
                     for _ in range(self.rollouts_per_graph):
-                        rollout["model"].append(_matrix(model.reconstruct(
+                        links, features, _ = model.reconstruct(
                             single.x, single.edge_index, batch=single.batch, atom_count=size,
                             latent_mode=latent_mode, generator=rollout_rng,
-                        )[0][0]))
+                        )[0]
+                        rollout["model"].append(_matrix(links))
+                        if feature_target is not None:
+                            mse = masked_feature_mse(features, feature_target, feature_mask)
+                            if mse is not None:
+                                free_features.append(float(mse))
                     # The ablation uses only the decoder. Get the width and dtype from
                     # the encoder, without exposing link targets to any rollout.
                     z, mu, _ = model.encode(
@@ -319,6 +336,14 @@ class ReconstructionEvaluator:
 
                     score = model.score(single, latent_mode=latent_mode, generator=score_rng)
                     graph_score, = score.graphs
+                    if feature_target is not None:
+                        mse = masked_feature_mse(
+                            graph_score.node_features, feature_target, feature_mask,
+                        )
+                        feature_graphs += 1
+                        valid_feature_count += int(feature_mask.sum())
+                        if mse is not None:
+                            observed_features.append(float(mse))
                     nlls.append(-float(graph_score.log_prob))
                     counts.append(graph_score.decision_count)
                     _, mu, logvar = score.latent
@@ -355,7 +380,7 @@ class ReconstructionEvaluator:
             observed["posterior_mean_variance"] = torch.cat(posterior_means).var(
                 dim=0, correction=0,
             ).tolist()
-        return {
+        report = {
             "seed": self.seed,
             "rollouts_per_graph": self.rollouts_per_graph,
             "isomorphism_max_size": self.iso_max_size,
@@ -370,6 +395,19 @@ class ReconstructionEvaluator:
                 for method, by_size in summaries.items()
             },
         }
+
+        if split is not None:
+            report["split"] = split
+        if feature_graphs:
+            report["node_features"] = {
+                "correspondence": "ordered_target_row_to_generated_step",
+                "graph_count": feature_graphs,
+                "supervised_graph_count": len(observed_features),
+                "supervised_scalar_count": valid_feature_count,
+                "teacher_forced_graph_mse": _distribution(observed_features),
+                "free_rollout_graph_mse": _distribution(free_features),
+            }
+        return report
 
     def evaluate_prior(
         self,

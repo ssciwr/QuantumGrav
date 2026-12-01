@@ -46,6 +46,12 @@ def _sample_records(dataset: ReconstructionDataset, iso_max_size: int = 0) -> tu
             "ordered_cover_sha256": cover_hash.hexdigest(),
             "encoder_input_sha256": encoder_hash.hexdigest(),
         }
+        if dataset.supervised_features:
+            feature_hash = sha256(repr(tuple(dataset.supervised_features.items())).encode())
+            for tensor in (sample.feature_target, sample.feature_mask):
+                feature_hash.update(f"{tensor.dtype}:{tuple(tensor.shape)}:".encode())
+                feature_hash.update(tensor.contiguous().view(torch.uint8).numpy().tobytes())
+            records[sample_id]["node_supervision_sha256"] = feature_hash.hexdigest()
         indices[sample_id] = index
         fingerprint = records[sample_id]["ordered_cover_sha256"]
         if sample.num_nodes <= iso_max_size and fingerprint not in small_graphs:
@@ -230,8 +236,10 @@ def replay_reconstruction_split(
     if set(records) != set(saved) or set(splits) != set(_SPLITS):
         raise ValueError("Reconstruction split manifest does not match the dataset IDs or folds.")
     for sample_id, record in records.items():
-        for key in ("atom_count", "ordered_cover_sha256", "encoder_input_sha256"):
-            if record[key] != saved[sample_id].get(key):
+        for key in (
+            "atom_count", "ordered_cover_sha256", "encoder_input_sha256", "node_supervision_sha256",
+        ):
+            if record.get(key) != saved[sample_id].get(key):
                 raise ValueError(f"Reconstruction split content changed for {sample_id!r} ({key}).")
     fold = {}
     subsets = []

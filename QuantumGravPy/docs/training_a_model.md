@@ -896,3 +896,36 @@ latents at known sizes, use `model.generate_prior(atom_count=[3, 5],
 latent_width=4, generator=...)`. Its generator drives both the
 standard-normal and Bernoulli draws. Reset a generator to its original seed
 or state to replay the same draws on the same device.
+
+### Training and evaluating an optional node feature head
+
+Set `model.decoder.node_feature_decoder_type` to a head such as
+`!pyobject torch.nn.Linear`. Use `node_feature_decoder_args: [4, 2]`
+for the four-dimensional node states in the example config and two
+supervised columns. Supply those columns in the intended head output order
+through the dataset's `supervised_features` mapping. The saved run
+`config.yaml` records this mapping in column order for the configured
+training and validation datasets. Pass the reloaded mapping as
+`supervised_features` when reconstructing those datasets. The head predicts
+one row per node, including singletons and the final node.
+
+Set `training.feature_loss_weight` to a positive coefficient to add
+the feature objective with either `train_graph_nll` or
+`train_variational_objective`. The default coefficient is zero. Within
+each graph, the MSE averages the squared residuals over observed node-column
+entries in supplied units. Each graph gets equal weight in the batch mean.
+An entirely masked graph contributes zero to that mean. Link NLL and VAE KL
+retain their original definitions, and the checkpoint criteria
+`evaluate_graph_nll` and `estimate_negative_elbo` remain link-based.
+
+Call `ReconstructionEvaluator.evaluate(model, loader, split="validation")`
+on the corresponding split loader. A model with a feature head and
+supervised targets reports feature MSE, with a split label when supplied.
+The feature report shows graph MSE
+separately for teacher-forced scoring and free reconstruction, with
+counts for observed graphs and scalars. Each reported MSE distribution
+includes only graphs with at least one observed scalar. The free report has
+one value per supervised graph per rollout. Free reconstruction compares
+generated step `i` to target row `i` in the input linear extension. This
+is an ordered correspondence. For a graph-derived feature that needs exact
+consistency, compute it on the completed generated cover.

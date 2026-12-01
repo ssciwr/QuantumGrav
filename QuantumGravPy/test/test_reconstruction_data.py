@@ -300,3 +300,55 @@ def test_replay_validates_consumed_encoder_inputs(tmp_path):
     before, after = manifest["samples"][sample_id], new_manifest["samples"][sample_id]
     assert before["ordered_cover_sha256"] == after["ordered_cover_sha256"]
     assert before["encoder_input_sha256"] != after["encoder_input_sha256"]
+
+
+def test_ordered_link_depths_on_chain_and_multiple_parent_branch():
+    from QuantumGrav import ordered_link_depths
+
+    chain = dense(3, [(0, 1), (1, 2)])
+    branch = dense(6, [(0, 1), (1, 3), (2, 3), (3, 4)])
+    assert [depth.tolist() for depth in ordered_link_depths(chain)] == [[0, 1, 2], [2, 1, 0]]
+    assert [depth.tolist() for depth in ordered_link_depths(branch)] == [
+        [0, 1, 0, 2, 3, 0], [3, 2, 2, 1, 0, 0],
+    ]
+
+
+def test_supervised_features_preserve_units_order_masks_and_manifest(tmp_path):
+    path, group = write_store(tmp_path)
+    values = np.arange(28, dtype=np.float64).reshape(4, 7)
+    values[0, :3] = [3.0, np.nan, np.inf]
+    values[0, 6] = np.inf
+    flags = np.ones(values.shape, dtype=np.uint8)
+    flags[0, 2] = 0
+    flags[0, 6] = 8
+    group.create_array("measurement", data=values)
+    group.create_array("measured", data=flags)
+    columns = {"measurement": "measured", "node_label": None}
+    dataset = ReconstructionDataset([path], tmp_path, supervised_features=columns)
+    batch = next(iter(DataLoader(dataset, batch_size=2)))
+    assert batch.feature_target.tolist() == [
+        [0, 1], [0, 2], [3, 0], [7, 7], [8, 8], [9, 9], [10, 10],
+    ]
+    assert batch.feature_mask.tolist() == [[False, True], [False, True]] + [[True, True]] * 5
+    assert torch.all(batch.x == 1)
+
+    manifest = create_reconstruction_split(dataset, seed=7)
+    replay_reconstruction_split(dataset, manifest)
+    group["measurement"][0, 2] = 500  # Still masked, so this value is unconsumed.
+    replay_reconstruction_split(dataset, manifest)
+    group["measured"][0, 2] = 1
+    with pytest.raises(ValueError, match="node_supervision_sha256"):
+        replay_reconstruction_split(dataset, manifest)
+    group["measured"][0, 2] = 0
+    group["measurement"][0, 0] = 42
+    with pytest.raises(ValueError, match="node_supervision_sha256"):
+        replay_reconstruction_split(dataset, manifest)
+
+    group["measurement"][0, 0] = np.inf
+    with pytest.raises(ValueError, match="unmasked feature 'measurement' must be finite"):
+        dataset[0]
+    group["measured"][0, 0] = 2
+    with pytest.raises(ValueError, match="feature mask 'measured' must be binary"):
+        dataset[0]
+    with pytest.raises(ValueError, match="feature 'absent'"):
+        ReconstructionDataset([path], tmp_path, supervised_features={"absent": None})

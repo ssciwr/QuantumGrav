@@ -161,6 +161,8 @@ class Trainer:
                     "encoder_connectivity": dataset.encoder_connectivity,
                     "float_type": dataset.float_type,
                 }
+                if dataset.supervised_features:
+                    data_configs[split]["supervised_features"] = dict(dataset.supervised_features)
         self.config["data"] = data_configs
         self._write_run_config()
 

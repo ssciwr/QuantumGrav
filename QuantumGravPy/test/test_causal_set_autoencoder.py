@@ -629,3 +629,116 @@ def test_two_linear_extensions_preserve_poset_and_condition_reconstruction_score
     first_ordered_nll = first_report["observed_prefix"]["mean_graph_nll"]
     second_ordered_nll = second_report["observed_prefix"]["mean_graph_nll"]
     assert first_ordered_nll != pytest.approx(second_ordered_nll)
+
+
+def test_feature_objective_and_split_reports(config, dataset):
+    from copy import deepcopy
+    from types import SimpleNamespace
+    from QuantumGrav.models.causal_set_autoencoder import (
+        train_variational_objective,
+        variational_objective,
+    )
+
+    path, _ = dataset.map_index(0)
+    store = zarr.open_group(path, mode="r+")
+    target = np.full((len(dataset), 5), np.nan, dtype=np.float32)
+    target[0, 0] = 3.0
+    target[2, :3] = [4.0, np.nan, 6.0]
+    store.create_array("measurement", data=target)
+    dataset = ReconstructionDataset(
+        [path], path.parent, supervised_features={"measurement": None},
+    )
+    links_only = CausalSetAutoencoder.from_config(config["model"])
+    loader = DataLoader(Subset(dataset, [1, 2]), batch_size=2)
+    evaluation = ReconstructionEvaluator("cpu", rollouts_per_graph=2)
+    links_only_report = evaluation.evaluate(links_only, loader)
+    assert links_only_report["observed_prefix"]["graph_count"] == 2
+    assert "node_features" not in links_only_report
+
+    decoder_settings = {
+        "node_feature_decoder_type": torch.nn.Linear,
+        "node_feature_decoder_args": [4, 1],
+    }
+    config["model"]["decoder"].update(decoder_settings)
+    weight = 0.5
+    config["training"].update(feature_loss_weight=weight, num_epochs=1)
+    trainer = Trainer(config, train_graph_nll, apply_model=apply_autoencoder_score)
+    model = trainer.initialize_model()
+    optimizer = trainer.initialize_optimizer()
+    head = model.decoder.node_feature_decoder
+    torch.nn.init.zeros_(head.weight)
+    torch.nn.init.zeros_(head.bias)
+    batch = Batch.from_data_list([dataset[0], dataset[1]])
+    score = model(batch)
+    assert all(graph.node_features.shape == (1, 1) for graph in score.graphs)
+    torch.testing.assert_close(train_graph_nll(score, batch, trainer), torch.tensor(2.25))
+    assert train_graph_nll(score, batch, SimpleNamespace(logger=trainer.logger)) is None
+    masked_batch = Batch.from_data_list([dataset[1]])
+    assert train_graph_nll(model(masked_batch), masked_batch, trainer) is None
+
+    steps = []
+    optimizer.register_step_post_hook(lambda *_: steps.append(trainer.epoch))
+    trainer._run_train_epoch(
+        model, optimizer, DataLoader(Subset(dataset, [0, 1]), batch_size=2),
+    )
+    assert steps == [0]
+    for param in head.parameters():
+        assert torch.isfinite(param.grad).all()
+    assert head.bias.grad.abs().item() > 0
+    assert model.decoder.parent_logit_mlp.weight.grad is None
+
+    vae_config = deepcopy(config["model"])
+    for name in ("mu", "logvar"):
+        vae_config["latent"][f"{name}_head_type"] = torch.nn.Linear
+        vae_config["latent"][f"{name}_head_args"] = [4, 4]
+    vae = CausalSetAutoencoder.from_config(vae_config)
+    score = vae(batch, latent_mode="posterior_sample")
+    base = variational_objective(score)
+    joint = variational_objective(score, batch=batch, feature_loss_weight=weight)
+    torch.testing.assert_close(joint.nll, base.nll)
+    torch.testing.assert_close(joint.kl, base.kl)
+    assert joint.feature_mse[1].item() == 0
+    torch.testing.assert_close(joint.loss, base.loss + weight * joint.feature_mse.mean())
+    torch.testing.assert_close(train_variational_objective(score, batch, trainer), joint.loss)
+    joint.loss.backward()
+    for param in vae.decoder.node_feature_decoder.parameters():
+        assert torch.isfinite(param.grad).all()
+
+    torch.nn.init.zeros_(head.weight)
+    torch.nn.init.zeros_(head.bias)
+    report = evaluation.evaluate(model, loader, split="validation")
+    assert evaluation.evaluate(model, loader)["node_features"] == report["node_features"]
+    malformed = dataset[2]
+    del malformed.feature_mask
+    with pytest.raises(ValueError, match="requires feature_target and feature_mask"):
+        evaluation.evaluate(model, DataLoader([malformed]))
+    assert report["split"] == "validation"
+    features = report["node_features"]
+    assert features["correspondence"] == "ordered_target_row_to_generated_step"
+    assert features["graph_count"] == 2 and features["supervised_scalar_count"] == 2
+    assert features["teacher_forced_graph_mse"] == {"count": 1, "mean": 26.0, "std": 0.0}
+    assert features["free_rollout_graph_mse"] == {"count": 2, "mean": 26.0, "std": 0.0}
+    assert model(Batch.from_data_list([dataset[2]])).graphs[0].node_features.shape == (3, 1)
+
+
+def test_supervised_columns_round_trip_in_run_config(config, dataset):
+    path, _ = dataset.map_index(0)
+    store = zarr.open_group(path, mode="r+")
+    shape = (len(dataset), 5)
+    store.create_array("z_column", data=np.full(shape, 9.0, dtype=np.float32))
+    store.create_array("z_mask", data=np.ones(shape, dtype=bool))
+    store.create_array("a_column", data=np.full(shape, 2.0, dtype=np.float32))
+    columns = {"z_column": "z_mask", "a_column": None}
+    dataset = ReconstructionDataset([path], path.parent, supervised_features=columns)
+    trainer = Trainer(config, train_graph_nll, apply_model=apply_autoencoder_score)
+    train = DataLoader(Subset(dataset, [0, 1]))
+    validation = DataLoader(Subset(dataset, [2, 3]))
+    trainer._record_reconstruction_data(train, validation)
+
+    saved = yaml.load((trainer.data_path / "config.yaml").read_text(), Loader=get_loader())
+    for split in ("training", "validation"):
+        reloaded = saved["data"][split]["supervised_features"]
+        assert list(reloaded.items()) == list(columns.items())
+        replay = ReconstructionDataset([path], path.parent, supervised_features=reloaded)
+        assert replay[0].feature_target.tolist() == [[9, 2]]
+        assert replay[0].feature_mask.tolist() == [[True, True]]

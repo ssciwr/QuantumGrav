@@ -86,7 +86,7 @@ function (gen::Generator)(batchsize::Int)
         ]
 
         max_pathlen_past = [
-            QG.max_pathlen(adjacency_matrix', collect(1:size(adjacency_matrix, 2)), i)
+            QG.max_pathlen(adjacency_matrix', collect(size(adjacency_matrix, 2):-1:1), i)
             for i = 1:cset.atom_count
         ]
 

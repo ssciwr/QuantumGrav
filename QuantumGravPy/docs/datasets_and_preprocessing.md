@@ -244,3 +244,27 @@ output directory. The supported layout is exercised by a Python Zarr writer
 and PyG integration test. Producers that write only `adj` without node counts,
 or old HDF5 exports with transposed matrices, require conversion to the
 documented layout before use.
+
+### Optional independent node supervision
+
+Pass `supervised_features={"temperature_kelvin": "temperature_observed", "radius_m": None}`
+to read two real-valued target columns in that order. Each named column is a
+scalar array of shape `[samples, Nmax]`. A named mask is a Boolean or binary
+integer array of the same shape, where one means observed. A `None` mask
+uses every non-NaN entry. NaN marks a missing target with either mask setting.
+An observed infinity, missing configured array, or invalid mask is an error.
+Targets and masks share the same trimming and topological permutation and
+collate as `batch.feature_target` and `batch.feature_mask` with shape
+`[total_nodes, columns]`. Masked targets occupy zero-filled slots.
+
+Store values in the physical units documented by the producer, for example
+kelvin and meters for the columns above, and use the same units across
+splits. The adapter applies no fitted normalization or rescaling. If
+supervision is configured, split manifests fingerprint the ordered
+column names and the consumed target and mask tensors.
+
+For graph-derived depths, use `ordered_link_depths(links.to_dense())` on
+the completed decoder output. It returns past and future longest-path
+lengths in edge counts for every ordered node. Sources have past depth zero
+and sinks have future depth zero. For the chain `0 → 1 → 2` the past and
+future vectors are `[0, 1, 2]` and `[2, 1, 0]`.

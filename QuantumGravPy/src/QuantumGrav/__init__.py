@@ -25,7 +25,7 @@ from .utils import (
     get_at_path,
 )
 from .dataset_ondisk import QGDataset
-from .reconstruction_data import ReconstructionDataset, batch_to_link_targets
+from .reconstruction_data import ReconstructionDataset, batch_to_link_targets, ordered_link_depths
 from .reconstruction_splits import create_reconstruction_split, replay_reconstruction_split
 from .gnn_model import GNNModel
 from .evaluate import (
@@ -54,6 +54,7 @@ __all__ = [
     "QGDataset",
     "ReconstructionDataset",
     "batch_to_link_targets",
+    "ordered_link_depths",
     "create_reconstruction_split",
     "replay_reconstruction_split",
     # module registration

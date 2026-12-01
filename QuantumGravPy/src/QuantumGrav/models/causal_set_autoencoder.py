@@ -45,6 +45,7 @@ class VariationalObjective:
     beta: float
     per_graph: torch.Tensor
     loss: torch.Tensor
+    feature_mse: torch.Tensor | None = None
 
 
 class CausalSetAutoencoder(torch.nn.Module):
@@ -295,8 +296,56 @@ def mean_graph_nll(score: AutoencoderScore) -> torch.Tensor:
     return -torch.stack([graph.log_prob for graph in score.graphs]).mean()
 
 
+def masked_feature_mse(
+    prediction: torch.Tensor | None,
+    target: torch.Tensor,
+    mask: torch.Tensor,
+) -> torch.Tensor | None:
+    """Return one graph's MSE, or None when no scalars are supervised."""
+    if not isinstance(target, torch.Tensor) or target.ndim != 2 or not target.is_floating_point():
+        raise ValueError("feature_target must be a floating-point matrix of node rows and columns.")
+    if not isinstance(mask, torch.Tensor) or mask.shape != target.shape or mask.dtype != torch.bool:
+        raise ValueError("feature_mask must be Boolean with the same shape as feature_target.")
+    if prediction is None or prediction.shape != target.shape or not prediction.is_floating_point():
+        raise ValueError(
+            "Configure a real-valued node_feature_decoder with one output per supervised column."
+        )
+    if not mask.any():
+        return None
+    dtype = torch.promote_types(torch.float32, torch.promote_types(prediction.dtype, target.dtype))
+    residual = prediction[mask].to(dtype) - target[mask].to(dtype)
+    mse = residual.square().mean()
+    _require_finite(mse, "Masked node feature MSE")
+    return mse
+
+
+def _feature_weight(weight: float) -> float:
+    if isinstance(weight, bool) or not isinstance(weight, Real) or not isfinite(weight) or weight < 0:
+        raise ValueError("feature_loss_weight must be finite and nonnegative.")
+    return float(weight)
+
+
+def _batch_feature_mse(score: AutoencoderScore, batch: Batch) -> torch.Tensor | None:
+    target, mask = getattr(batch, "feature_target", None), getattr(batch, "feature_mask", None)
+    if target is None or mask is None:
+        raise ValueError("A positive feature_loss_weight requires dataset supervised_features.")
+    sizes = batch.ptr.diff().tolist()
+    per_graph = [
+        masked_feature_mse(graph.node_features, target_rows, mask_rows)
+        for graph, target_rows, mask_rows in zip(
+            score.graphs, target.split(sizes), mask.split(sizes), strict=True,
+        )
+    ]
+    reference = next((value for value in per_graph if value is not None), None)
+    if reference is None:
+        return None
+    return torch.stack([
+        reference.new_zeros(()) if value is None else value for value in per_graph
+    ])
+
+
 def train_graph_nll(score: AutoencoderScore, batch: Batch, trainer) -> torch.Tensor | None:
-    """Train a deterministic autoencoder on the total link NLL."""
+    """Train on mean graph link NLL and optional masked feature MSE."""
     _, mu, logvar = score.latent
     if mu is not None or logvar is not None:
         raise ValueError("train_graph_nll requires a deterministic latent without VAE heads.")
@@ -307,16 +356,27 @@ def train_graph_nll(score: AutoencoderScore, batch: Batch, trainer) -> torch.Ten
             zero_decision_count,
             len(score.graphs),
         )
-    if zero_decision_count == len(score.graphs):
+    weight = _feature_weight(getattr(trainer, "config", {}).get("training", {}).get(
+        "feature_loss_weight", 0.0,
+    ))
+    features = _batch_feature_mse(score, batch) if weight else None
+    if zero_decision_count == len(score.graphs) and features is None:
         return None
-    return mean_graph_nll(score)
+    nll = mean_graph_nll(score)
+    return nll if features is None else nll + weight * features.mean()
 
 
 def evaluate_graph_nll(score: AutoencoderScore, batch: Batch) -> torch.Tensor:
     return mean_graph_nll(score)
 
 
-def variational_objective(score: AutoencoderScore, *, beta: float = 1.0) -> VariationalObjective:
+def variational_objective(
+    score: AutoencoderScore,
+    *,
+    beta: float = 1.0,
+    batch: Batch | None = None,
+    feature_loss_weight: float = 0.0,
+) -> VariationalObjective:
     """Average total NLL plus beta times analytic KL across posterior-sampled graphs."""
     _, mu, logvar = score.latent
     if score.latent_mode != "posterior_sample" or mu is None or logvar is None:
@@ -331,16 +391,28 @@ def variational_objective(score: AutoencoderScore, *, beta: float = 1.0) -> Vari
     nll = -log_probs.to(dtype)
     kl = kl_per_dimension.to(dtype).sum(dim=-1)
     per_graph = nll + beta * kl
+    weight = _feature_weight(feature_loss_weight)
+    if weight and batch is None:
+        raise ValueError("A positive feature_loss_weight requires the batch with feature targets.")
+    features = _batch_feature_mse(score, batch) if weight else None
+    if features is not None:
+        per_graph = per_graph + weight * features
     loss = per_graph.mean()
     _require_finite(nll, "VAE reconstruction NLL")
     _require_finite(kl, "VAE graph KL")
     _require_finite(loss, "VAE objective")
-    return VariationalObjective(nll, kl, kl_per_dimension, mu, float(beta), per_graph, loss)
+    return VariationalObjective(nll, kl, kl_per_dimension, mu, float(beta), per_graph, loss, features)
 
 
 def train_variational_objective(score: AutoencoderScore, batch: Batch, trainer) -> torch.Tensor:
     """Compute the VAE loss, including KL for graphs with no link decisions."""
-    return variational_objective(score, beta=trainer.config["training"].get("beta", 1.0)).loss
+    training = trainer.config["training"]
+    return variational_objective(
+        score,
+        beta=training.get("beta", 1.0),
+        batch=batch,
+        feature_loss_weight=training.get("feature_loss_weight", 0.0),
+    ).loss
 
 
 def estimate_negative_elbo(score: AutoencoderScore, batch: Batch) -> torch.Tensor:
