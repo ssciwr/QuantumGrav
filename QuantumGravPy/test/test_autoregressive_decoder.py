@@ -1519,3 +1519,113 @@ def test_actual_branching_score_trains_active_decoder_weights():
     ):
         assert torch.isfinite(parameter.grad).all()
         assert torch.count_nonzero(parameter.grad) > 0
+
+@pytest.mark.parametrize("precision", ["float32", "float64", "bfloat16_autocast"])
+def test_vectorized_cover_scores_and_gradients_match_sequential_reference(precision):
+    from copy import deepcopy
+    from contextlib import nullcontext
+
+    dtype = torch.float64 if precision == "float64" else torch.float32
+    with torch.random.fork_rng(devices=[]):
+        torch.manual_seed(791)
+        decoder = QG.models.AutoregressiveDecoder(
+            gru_args=[4, 4],
+            parent_logit_mlp_type=torch.nn.Sequential(
+                torch.nn.Linear(8, 8), torch.nn.SiLU(), torch.nn.Linear(8, 1)
+            ),
+            node_feature_decoder_type=torch.nn.Linear(4, 3),
+        ).to(dtype)
+        reference = deepcopy(decoder)
+        z = torch.randn(3, 4, dtype=dtype, requires_grad=True)
+    reference_z = z.detach().clone().requires_grad_()
+    targets = [
+        _cover_target(7, [(i, i + 1) for i in range(6)]),
+        _cover_target(9, [(parent, child) for layer in (0, 3)
+                          for parent in range(layer, layer + 3)
+                          for child in range(layer + 3, layer + 6)]),
+        _cover_target(1, []),
+    ]
+    context = (
+        torch.autocast(device_type="cpu", dtype=torch.bfloat16)
+        if precision == "bfloat16_autocast" else nullcontext()
+    )
+    with context:
+        actual = decoder.score(z, targets)
+        expected = [_sequential_cover_score(reference, latent, target)
+                    for latent, target in zip(reference_z, targets)]
+        for result, target, (count, score, features) in zip(actual, targets, expected):
+            assert result.decision_count == count
+            assert torch.equal(result.links.to_dense().bool(), target)
+            torch.testing.assert_close(result.log_prob, score, rtol=0, atol=0)
+            torch.testing.assert_close(result.node_features, features, rtol=0, atol=0)
+        actual_loss = sum(result.log_prob + result.node_features.to(dtype).square().sum()
+                          for result in actual)
+        expected_loss = sum(score + features.to(dtype).square().sum()
+                            for _, score, features in expected)
+    actual_loss.backward()
+    expected_loss.backward()
+    torch.testing.assert_close(z.grad, reference_z.grad, rtol=0, atol=0)
+    for (name, param), (reference_name, reference_param) in zip(
+        decoder.named_parameters(), reference.named_parameters()
+    ):
+        assert name == reference_name
+        assert param.grad is not None
+        torch.testing.assert_close(param.grad, reference_param.grad, rtol=0, atol=0)
+
+
+def _sequential_cover_score(decoder, z, target):
+    states = [decoder.init_state(z)]
+    reach = [set()]
+    logprobs = []
+    count = 0
+    for child in range(1, len(target)):
+        previous = torch.stack(states)
+        logits = decoder.parent_logit_mlp(
+            torch.cat((previous, z.expand(child, -1)), dim=1)
+        )[:, 0]
+        if logits.dtype == torch.bfloat16:
+            logits = logits.float()
+        blocked = set()
+        accepted = []
+        eligible = []
+        for candidate in reversed(range(child)):
+            if candidate in blocked:
+                assert not target[candidate, child]
+                continue
+            eligible.append(candidate)
+            if target[candidate, child]:
+                accepted.append(candidate)
+                blocked.update(reach[candidate])
+        eligible.reverse()
+        accepted.reverse()
+        signs = target[eligible, child]
+        selected = logits[eligible]
+        logprobs.append(torch.nn.functional.logsigmoid(
+            torch.where(signs, selected, -selected)
+        ).sum())
+        count += len(eligible)
+        reach.append(blocked | set(accepted))
+        states.append(decoder.node_updater(previous[accepted]) if accepted else states[0])
+    score = torch.stack(logprobs).sum() if logprobs else z.new_zeros(())
+    return count, score, decoder.node_feature_decoder(torch.stack(states))
+
+
+def test_cover_score_reports_first_redundant_parent_in_descending_order():
+    decoder = _cover_decoder()
+    target = _cover_target(5, [(0, 1), (1, 2), (2, 3), (0, 4), (1, 4), (3, 4)])
+    with pytest.raises(ValueError, match=r"graph 0, column 4: redundant parent 1"):
+        decoder.score(torch.zeros(4, dtype=torch.float64), target)
+
+
+def test_same_seed_replays_cover_samples_with_matching_scores():
+    decoder = _cover_decoder()
+    z = torch.zeros(4, dtype=torch.float64)
+    first, second = (torch.Generator().manual_seed(791) for _ in range(2))
+    with torch.no_grad():
+        for size in (1, 4, 9, 17):
+            sampled, _, _ = decoder(z, atom_count=size, generator=first)
+            replay, _, _ = decoder(z, atom_count=size, generator=second)
+            torch.testing.assert_close(sampled, replay)
+            target = sampled.to_dense().bool()
+            assert torch.equal(target, _reduce_closure(target))
+            assert torch.isfinite(decoder.score(z, target).log_prob)

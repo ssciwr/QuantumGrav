@@ -477,39 +477,41 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             target = None if teacher_forcing_targets is None else teacher_forcing_targets[:t, t]
             if target is None:
                 probs = torch.sigmoid(logits)
+                blocked = torch.zeros_like(ancestors[t])
+                parent_mask = torch.zeros(t, dtype=torch.bool, device=h0.device)
+                for candidate in range(t - 1, -1, -1):
+                    if not blocked[candidate] and torch.bernoulli(
+                        probs[candidate], generator=generator
+                    ):
+                        parent_mask[candidate] = True
+                        blocked |= ancestors[candidate]
+                parent_indices = parent_mask.nonzero(as_tuple=False).flatten()
+            else:
+                parent_indices = target.nonzero(as_tuple=False).flatten()
+                # For a cover column, the observed parents form an antichain.
+                # Their strict ancestors are exactly the skipped decisions.
+                # Gather only the selected rows of the current graph prefix.
+                blocked = ancestors[:t, :t].index_select(0, parent_indices).any(dim=0)
+                redundant = target & blocked
+                if redundant.any():
+                    # Descending traversal encounters the largest redundant
+                    # parent first, even if this column contains several.
+                    candidate = redundant.nonzero(as_tuple=False)[-1, 0].item()
+                    raise ValueError(
+                        f"graph {graph_index}, column {t}: redundant parent {candidate}; "
+                        "teacher_forcing_targets must contain only cover relations."
+                    )
 
-            blocked = torch.zeros_like(ancestors[t])
-            eligible = torch.ones(t, dtype=torch.bool, device=h0.device)
-            parent_mask = torch.zeros_like(eligible)
-            for candidate in range(t - 1, -1, -1):
-                if blocked[candidate]:
-                    if target is not None and target[candidate]:
-                        raise ValueError(
-                            f"graph {graph_index}, column {t}: redundant parent {candidate}; "
-                            "teacher_forcing_targets must contain only cover relations."
-                        )
-                    eligible[candidate] = False
-                    continue
-
-                accepted = (
-                    torch.bernoulli(probs[candidate], generator=generator)
-                    if target is None else target[candidate]
-                )
-                if accepted:
-                    parent_mask[candidate] = True
-                    blocked |= ancestors[candidate]
-
-            if target is not None:
+                eligible = ~blocked
                 eligible_logits = logits[eligible]
                 signed_logits = torch.where(target[eligible], eligible_logits, -eligible_logits)
                 step_logprobs.append(torch.nn.functional.logsigmoid(signed_logits).sum())
                 decision_count += eligible_logits.numel()
 
-            parent_indices = parent_mask.nonzero(as_tuple=False).flatten()
             edge_index.extend((parent, t) for parent in parent_indices.tolist())
 
             # The blocked set contains the parents' strict ancestors.
-            ancestors[t] = blocked
+            ancestors[t, :t] = blocked[:t]
             ancestors[t, parent_indices] = True
 
             if t < N_max - 1 or self.node_feature_decoder is not None:
