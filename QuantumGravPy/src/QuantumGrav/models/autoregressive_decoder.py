@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from numbers import Integral
 from typing import Any, Sequence
 from pathlib import Path
@@ -9,6 +10,16 @@ from .. import base
 import logging
 #
 import jsonschema
+
+@dataclass(frozen=True)
+class GraphScore:
+    """Teacher-forced links, optional node features, and total graph score."""
+
+    links: torch.Tensor
+    node_features: torch.Tensor | None
+    log_prob: torch.Tensor
+    decision_count: int
+
 
 class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
     """
@@ -32,10 +43,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         • decoder_init:
             Optional network mapping latent z → initial hidden state for node 0.
 
-        • ancestor_suppression:
-            Mechanism applying multiplicative suppression to parent probabilities
-            based on already established ancestor relations. Used to enforce 
-            reduction of the link matrix, and therefore transitivity.
+        • cover selection:
+            Accepting a parent blocks its strict ancestors as candidates for
+            the same child, so each column contains only cover relations.
 
         • node_feature_decoder:
             Optional head that decodes final node representations into explicit
@@ -146,7 +156,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
             "ancestor_suppression_strength": {
                 "type": "number",
-                "description": "Coefficient controlling multiplicative suppression of ancestors."
+                "description": "Legacy config field. Omit it or use 1.0 to select exact cover sets."
             },
             "log_level": {
                 "type": "integer",
@@ -202,7 +212,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             Keyword args for initialization module.
             
             ancestor_suppression_strength: float = 1.0
-            Coefficient governing strength of transitive reduction enforcement.
+            Legacy argument accepted only at 1.0. Cover selection is always exact.
             
             node_feature_decoder_type: type | torch.nn.Module | None = None 
             Optional class decoding node features.
@@ -235,6 +245,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         self.decoder_init_args = decoder_init_args
         self.decoder_init_kwargs = decoder_init_kwargs
 
+        if isinstance(ancestor_suppression_strength, bool) or ancestor_suppression_strength != 1.0:
+            raise ValueError(
+                "Remove ancestor_suppression_strength from the decoder configuration "
+                "or set it to 1.0. The decoder now uses exact cover-set scoring and sampling."
+            )
         self.ancestor_suppression_strength = ancestor_suppression_strength
 
         self.node_feature_decoder_type = node_feature_decoder_type
@@ -263,24 +278,6 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             instantiate_type(decoder_init_type, decoder_init_args, decoder_init_kwargs)
             if decoder_init_type is not None else None
         )
-
-        # Boolean flag: whether ancestor suppression logic is active
-        self.ancestor_suppression = (ancestor_suppression_strength != 0)
-
-        # Warn if value is outside the interpretable range [0, 1]
-        if self.ancestor_suppression_strength < 0 or self.ancestor_suppression_strength > 1:
-            self.logger.warn(
-                f"Warning: ancestor_suppression_strength={self.ancestor_suppression_strength} "
-                "is outside the typical range [0, 1]. Values >1 or <0 are not theoretically well-understood "
-                "and may lead to unstable or unintuitive suppression behaviour."
-            )
-
-        # Warn if suppression is fully disabled
-        if not self.ancestor_suppression:
-            self.logger.warn(
-                "Warning: ancestor_suppression_strength=0 → "
-                "ancestor-suppression pipeline is disabled (no transitivity-based suppression will occur)."
-            )
 
         # node feature decoder
         self.node_feature_decoder = (
@@ -313,9 +310,30 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         return a list of the same (links, features, log probability) tuples
         returned for a single latent.
         """
+        decoded = self._decode(z, teacher_forcing_targets, atom_count)
+        if z.ndim == 1:
+            return decoded[:3]
+        return [result[:3] for result in decoded]
+
+    def score(
+        self,
+        z: torch.Tensor,
+        teacher_forcing_targets: torch.Tensor | Sequence[torch.Tensor],
+        atom_count: int | Sequence[int] | None = None,
+    ) -> GraphScore | list[GraphScore]:
+        """Score observed cover matrices, with one result per input graph."""
+        if teacher_forcing_targets is None:
+            raise ValueError("Decoder score requires teacher_forcing_targets.")
+        decoded = self._decode(z, teacher_forcing_targets, atom_count)
+        if z.ndim == 1:
+            return GraphScore(*decoded)
+        return [GraphScore(*result) for result in decoded]
+
+    def _decode(self, z, teacher_forcing_targets, atom_count):
         self._validate_latent(z, (1, 2))
         if z.ndim == 1:
-            return self.autoregressive_decode(z, teacher_forcing_targets, atom_count)
+            target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph 0")
+            return self._decode_graph(z, target, count, 0)
 
         batch_size = z.shape[0]
         if teacher_forcing_targets is None:
@@ -349,8 +367,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             for i, (latent, target, count) in enumerate(zip(z, targets, counts))
         ]
         return [
-            self._decode_graph(latent, target, count)
-            for latent, (target, count) in zip(z, inputs)
+            self._decode_graph(latent, target, count, i)
+            for i, (latent, (target, count)) in enumerate(zip(z, inputs))
         ]
 
     def autoregressive_decode(
@@ -367,8 +385,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         orientation as the target.
         """
         self._validate_latent(z, (1,))
-        target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph")
-        return self._decode_graph(z, target, count)
+        target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph 0")
+        return self._decode_graph(z, target, count, 0)[:3]
 
     @staticmethod
     def _validate_latent(z, allowed_ranks):
@@ -416,9 +434,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 f"{target_label} has invalid orientation. Links must be strictly upper triangular "
                 "with parent rows, child columns, and a zero diagonal."
             )
-        return target.to(device=z.device, dtype=z.dtype), size
+        return target.to(device=z.device, dtype=torch.bool), size
 
-    def _decode_graph(self, z, teacher_forcing_targets, N_max):
+    def _decode_graph(self, z, teacher_forcing_targets, N_max, graph_index):
         # initial structures
         h0 = self.init_state(z)
         hprev = h0.clone()
@@ -426,9 +444,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         edge_index = []                         # list of (parent, child) tuples
         step_logprobs = []                      # accumulate per-step log likelihoods during training
         parent_indices = torch.empty(0, dtype=torch.long, device=h0.device)
-        if self.ancestor_suppression:
-            # Preallocate ancestor matrix A: A[t, j]=True iff j is ancestor of t
-            A = torch.zeros((N_max, N_max), dtype=torch.bool, device=h0.device)
+        # ancestors[child, parent] denotes strict reachability.
+        ancestors = torch.zeros((N_max, N_max), dtype=torch.bool, device=h0.device)
+        decision_count = 0
 
         # grow nodes 1 .. N_max-1
         for t in range(1, N_max):
@@ -450,57 +468,42 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
             # compute parent logits for all previous nodes
             logits = self.parent_logit_mlp(parent_mlp_in).squeeze(-1)
-            probs = torch.sigmoid(logits)
+            if logits.dtype in (torch.float16, torch.bfloat16):
+                logits = logits.float()
+            target = None if teacher_forcing_targets is None else teacher_forcing_targets[:t, t]
+            if target is None:
+                probs = torch.sigmoid(logits)
 
-            if self.ancestor_suppression:
-                # Use ancestor matrix A for suppression
-                A_slice = A[:prev_count, :prev_count]
-                D = A_slice.t()
-                P = probs.unsqueeze(0).expand_as(D)
-                suppression = torch.prod(torch.where(D, 1 - P, torch.ones_like(P)), dim=1)
-                adjusted_probs = probs * suppression
-            else:
-                adjusted_probs = probs
+            blocked = torch.zeros_like(ancestors[t])
+            eligible = torch.ones(t, dtype=torch.bool, device=h0.device)
+            parent_mask = torch.zeros_like(eligible)
+            for candidate in range(t - 1, -1, -1):
+                if blocked[candidate]:
+                    if target is not None and target[candidate]:
+                        raise ValueError(
+                            f"graph {graph_index}, column {t}: redundant parent {candidate}; "
+                            "teacher_forcing_targets must contain only cover relations."
+                        )
+                    eligible[candidate] = False
+                    continue
 
-            # teacher forcing vs. sampling
-            if teacher_forcing_targets is not None:
-                gt_col = teacher_forcing_targets[:prev_count, t]
-                parent_mask = gt_col.to(torch.bool)
+                accepted = torch.bernoulli(probs[candidate]) if target is None else target[candidate]
+                if accepted:
+                    parent_mask[candidate] = True
+                    blocked |= ancestors[candidate]
 
-                # accumulate log likelihood for this step
-                eps = 1e-12
-                log_p = (
-                    gt_col * torch.log(adjusted_probs + eps)
-                    + (1 - gt_col) * torch.log(1 - adjusted_probs + eps)
-                )
-                step_logprobs.append(log_p.sum())
-            else:
-                parent_mask = torch.bernoulli(adjusted_probs).to(torch.bool)
-            
-            parent_indices = (parent_mask == 1).nonzero(as_tuple=False).flatten()
+            if target is not None:
+                eligible_logits = logits[eligible]
+                signed_logits = torch.where(target[eligible], eligible_logits, -eligible_logits)
+                step_logprobs.append(torch.nn.functional.logsigmoid(signed_logits).sum())
+                decision_count += eligible_logits.numel()
 
-            # update adjacency structure in preallocated tensor
-            if parent_indices.numel() > 0:
-                for j in parent_indices.tolist():
-                    edge_index.append((j, t))
+            parent_indices = parent_mask.nonzero(as_tuple=False).flatten()
+            edge_index.extend((parent, t) for parent in parent_indices.tolist())
 
-
-            # update ancestor matrix A: row t
-            # A[t] = OR over rows of parents; then set direct parents
-            if self.ancestor_suppression:
-                if len(parent_indices) > 0:
-                    # Compute new ancestor row from parents
-                    new_row = torch.any(A[parent_indices], dim=0)
-
-                    # Mark direct parents as ancestors
-                    direct_parents_mask = torch.zeros_like(new_row)
-                    direct_parents_mask[parent_indices] = True
-                    new_row = new_row | direct_parents_mask
-
-                    # Replace row t without touching the original tensor in-place:
-                    # A = A.clone() ensures autograd sees a fresh version counter.
-                    A = A.clone()
-                    A[t] = new_row
+            # The blocked set contains the parents' strict ancestors.
+            ancestors[t] = blocked
+            ancestors[t, parent_indices] = True
 
         if self.node_feature_decoder is not None:
             # Final GRU update: ensure node_states reflect the full graph including last-node parents
@@ -521,7 +524,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         elif step_logprobs:
             total_logprob = torch.stack(step_logprobs).sum()
         else:
-            total_logprob = z.new_zeros(())
+            score_dtype = torch.float64 if z.dtype == torch.float64 else torch.float32
+            total_logprob = z.new_zeros((), dtype=score_dtype)
 
         if edge_index:
             idx = torch.tensor(edge_index, device=h0.device).T
@@ -535,7 +539,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         )
 
 
-        return links, X_out, total_logprob
+        return links, X_out, total_logprob, decision_count
 
     def reconstruct_link_matrix(self, z, atom_count):
         out = self.forward(z, atom_count=atom_count)
@@ -559,13 +563,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             return [(L, X) for (L, X, _) in out]
 
     def compute_normalized_log_likelihood(self, z, teacher_forcing_targets):
-        """Return log likelihood per possible parent slot, with zero for a singleton."""
-        out = self.forward(z, teacher_forcing_targets=teacher_forcing_targets)
+        """Return log likelihood per eligible parent decision, with zero for a singleton."""
+        out = self.score(z, teacher_forcing_targets)
 
         def normalize(result):
-            links, _, logprob = result
-            n = links.shape[0]
-            return logprob if n == 1 else logprob / (n * (n - 1) / 2)
+            return result.log_prob / max(1, result.decision_count)
 
         if z.ndim == 1:
             return normalize(out)

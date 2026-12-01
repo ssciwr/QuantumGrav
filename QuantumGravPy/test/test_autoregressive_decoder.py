@@ -51,7 +51,7 @@ def parent_logit_mlp_kwargs():
 @pytest.fixture
 def teacher_forcing_targets_full():
     return torch.tensor([
-        [0, 1, 0, 1],
+        [0, 1, 0, 0],
         [0, 0, 1, 0],
         [0, 0, 0, 1],
         [0, 0, 0, 0],
@@ -212,7 +212,7 @@ def full_decoder_config(
         "node_feature_decoder_type": node_feature_decoder_type,
         "node_feature_decoder_args": node_feature_decoder_args,
         "node_feature_decoder_kwargs": node_feature_decoder_kwargs,
-        "ancestor_suppression_strength": 0.7,
+        "ancestor_suppression_strength": 1.0,
     }
 
 # -------------------------------------------------------------------------
@@ -274,7 +274,7 @@ def test_from_config_equivalence_full(
         node_feature_decoder_type=node_feature_decoder_type,
         node_feature_decoder_args=node_feature_decoder_args,
         node_feature_decoder_kwargs=node_feature_decoder_kwargs,
-        ancestor_suppression_strength=0.7,
+        ancestor_suppression_strength=1.0,
     )
 
     # Config construction
@@ -729,7 +729,7 @@ def test_full_construction_with_deep_components(
         node_feature_decoder_args=deep_node_feature_decoder_args,
         node_feature_decoder_kwargs=deep_node_feature_decoder_kwargs,
 
-        ancestor_suppression_strength=0.7,
+        ancestor_suppression_strength=1.0,
     )
 
     # Structural checks
@@ -788,7 +788,7 @@ def test_full_decoder_gradient_flow_deep_components(
         node_feature_decoder_args=deep_node_feature_decoder_args,
         node_feature_decoder_kwargs=deep_node_feature_decoder_kwargs,
 
-        ancestor_suppression_strength=0.7,
+        ancestor_suppression_strength=1.0,
     )
 
     dec.train()
@@ -992,17 +992,15 @@ def test_compute_normalized_log_likelihood_single(
 
     dec.train()
 
-    n = teacher.size(0)
-    norm = n * (n - 1) / 2
-
     ll = dec.compute_normalized_log_likelihood(z, teacher)
 
     assert isinstance(ll, torch.Tensor)
     assert ll.numel() == 1
     # Normalized log-likelihood must be finite
     assert torch.isfinite(ll)
-    # Check magnitude roughly reasonable: abs(ll * norm) = unnormalized ll
-    assert torch.isfinite(ll * norm)
+    score = dec.score(z, teacher)
+    assert score.decision_count == 2
+    torch.testing.assert_close(ll * score.decision_count, score.log_prob)
 
 
 def test_compute_normalized_log_likelihood_batched(
@@ -1209,6 +1207,12 @@ def test_singleton_and_edgeless_graphs_in_mixed_batch(contract_decoder, with_fea
     assert forced[0][2].item() == 0
     assert forced[1][2].item() < 0
     assert all(score.device == z.device for _, _, score in forced)
+    scores = contract_decoder.score(z, targets, atom_count=[1, 4])
+    assert [score.decision_count for score in scores] == [0, 6]
+    for score, (links, features, log_prob) in zip(scores, forced):
+        torch.testing.assert_close(score.links, links)
+        torch.testing.assert_close(score.node_features, features)
+        torch.testing.assert_close(score.log_prob, log_prob)
     normalized = contract_decoder.compute_normalized_log_likelihood(z, targets)
     torch.testing.assert_close(normalized, torch.stack((forced[0][2], forced[1][2] / 6)))
     contract_decoder.train()
@@ -1217,3 +1221,183 @@ def test_singleton_and_edgeless_graphs_in_mixed_batch(contract_decoder, with_fea
 
     singleton_scores = contract_decoder.compute_normalized_log_likelihood(z, [targets[0], targets[0]])
     torch.testing.assert_close(singleton_scores, z.new_zeros(2))
+
+
+def _cover_decoder(logit=0, dtype=torch.float64, **kwargs):
+    decoder = QG.models.AutoregressiveDecoder(
+        parent_logit_mlp_type=torch.nn.Linear,
+        parent_logit_mlp_args=[8, 1],
+        gru_args=[4, 4],
+        **kwargs,
+    ).to(dtype).eval()
+    with torch.no_grad():
+        decoder.parent_logit_mlp.weight.zero_()
+        decoder.parent_logit_mlp.bias.fill_(logit)
+    return decoder
+
+
+def _cover_target(size, edges):
+    target = torch.zeros(size, size, dtype=torch.bool)
+    for parent, child in edges:
+        target[parent, child] = True
+    return target
+
+
+def _reduce_closure(links):
+    closure = links.clone()
+    for middle in range(len(closure)):
+        closure |= closure[:, middle, None] & closure[None, middle, :]
+    reachability = closure.to(torch.int64)
+    return closure & ((reachability @ reachability) == 0)
+
+
+@pytest.mark.parametrize("strength", [0.0, 0.7, 2.0])
+def test_legacy_suppression_strength_requires_migration(strength, full_decoder_config):
+    with pytest.raises(ValueError, match="Remove ancestor_suppression_strength.*set it to 1.0"):
+        _cover_decoder(ancestor_suppression_strength=strength)
+    with pytest.raises(ValueError, match="Remove ancestor_suppression_strength.*set it to 1.0"):
+        QG.models.AutoregressiveDecoder.from_config(
+            {**full_decoder_config, "ancestor_suppression_strength": strength}
+        )
+
+
+@pytest.mark.parametrize("has_prefix_edge", [False, True])
+def test_zero_logits_column_distribution(has_prefix_edge):
+    decoder = _cover_decoder()
+    z = torch.zeros(4, dtype=torch.float64)
+    prefix_edges = [(0, 1)] if has_prefix_edge else []
+    prefix = decoder.score(z, _cover_target(2, prefix_edges))
+    parent_sets = [(), (0,), (1,), (0, 1)]
+    expected = [0.25, 0.25, 0.5] if has_prefix_edge else [0.25] * 4
+
+    with torch.no_grad():
+        probabilities = []
+        for parents, probability in zip(parent_sets, expected):
+            target = _cover_target(3, prefix_edges + [(parent, 2) for parent in parents])
+            score = decoder.score(z, target, atom_count=3)
+            assert isinstance(score, QG.models.GraphScore)
+            assert score.node_features is None
+            assert score.log_prob.shape == ()
+            assert score.log_prob.dtype == torch.float64
+            assert score.decision_count == (2 if has_prefix_edge and parents == (1,) else 3)
+            assert torch.equal(score.links.to_dense().bool(), target)
+            conditional = (score.log_prob - prefix.log_prob).exp()
+            torch.testing.assert_close(conditional, z.new_tensor(probability))
+            probabilities.append(conditional)
+        torch.testing.assert_close(torch.stack(probabilities).sum(), z.new_tensor(1))
+        if has_prefix_edge:
+            target = _cover_target(3, [(0, 1), (0, 2), (1, 2)])
+            with pytest.raises(ValueError, match=r"graph 0, column 2: redundant parent 0"):
+                decoder.score(z, target)
+
+
+def test_ordered_cover_scores_sum_to_one_through_four_nodes():
+    decoder = _cover_decoder()
+    z = torch.arange(4, dtype=torch.float64)
+    with torch.no_grad():
+        # Nonconstant logits depend on the accepted node states as well as z.
+        decoder.parent_logit_mlp.weight.copy_(z.new_tensor([[
+            0.5, 0.3, -0.5, 0.2, 0.4, -0.3, -0.15, 0.25,
+        ]]))
+        for size in range(1, 5):
+            slots = [(parent, child) for child in range(size) for parent in range(child)]
+            probabilities = []
+            for bits in range(1 << len(slots)):
+                target = _cover_target(size, [edge for i, edge in enumerate(slots) if bits & (1 << i)])
+                if torch.equal(target, _reduce_closure(target)):
+                    score = decoder.score(z, target)
+                    probabilities.append(score.log_prob.exp())
+                else:
+                    with pytest.raises(ValueError, match="redundant parent"):
+                        decoder.score(z, target)
+            torch.testing.assert_close(
+                torch.stack(probabilities).sum(), z.new_tensor(1), atol=1e-12, rtol=0
+            )
+
+
+def test_diamond_and_long_chain_shortcut():
+    decoder = _cover_decoder()
+    z = torch.zeros(2, 4, dtype=torch.float64)
+    diamond = _cover_target(4, [(0, 1), (0, 2), (1, 3), (2, 3)])
+    chain = _cover_target(6, [(i, i + 1) for i in range(5)])
+    scores = decoder.score(z, [diamond, chain], atom_count=[4, 6])
+    assert [score.decision_count for score in scores] == [5, 5]
+    for score, target in zip(scores, (diamond, chain)):
+        assert torch.equal(score.links.to_dense().bool(), target)
+
+    chain[0, 5] = True
+    with pytest.raises(ValueError, match=r"graph 1, column 5: redundant parent 0"):
+        decoder.score(z, [diamond, chain])
+
+
+def test_rollout_samples_only_covers_and_matches_zero_logit_scores():
+    decoder = _cover_decoder()
+    z = torch.zeros(4, dtype=torch.float64)
+    conditional_counts = {(): 0, (0,): 0, (1,): 0}
+
+    with torch.no_grad(), torch.random.fork_rng(devices=[]):
+        torch.manual_seed(791)
+        for _ in range(512):
+            links, _, log_prob = decoder(z, atom_count=3)
+            assert log_prob is None
+            target = links.to_dense().bool()
+            assert torch.equal(target, _reduce_closure(target))
+            if target[0, 1]:
+                parent_set = tuple(target[:, 2].nonzero().flatten().tolist())
+                conditional_counts[parent_set] += 1
+        for _ in range(32):
+            links, _, _ = decoder(z, atom_count=6)
+            target = links.to_dense().bool()
+            assert torch.equal(target, _reduce_closure(target))
+
+    prefix_count = sum(conditional_counts.values())
+    for parents, expected in zip(conditional_counts, (0.25, 0.25, 0.5)):
+        assert conditional_counts[parents] / prefix_count == pytest.approx(expected, abs=0.10)
+
+
+@pytest.mark.parametrize("logit, observed, gradient", [(100, False, -1), (-100, True, 1)])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16])
+def test_wrong_saturated_logits_have_finite_score_and_gradient(logit, observed, gradient, dtype):
+    decoder = _cover_decoder(logit, dtype=dtype)
+    z = torch.zeros(4, dtype=dtype)
+    target = _cover_target(2, [(0, 1)] if observed else [])
+    result = decoder.score(z, target)
+    assert result.decision_count == 1
+    torch.testing.assert_close(result.log_prob, torch.tensor(-100.0))
+    result.log_prob.backward()
+    torch.testing.assert_close(decoder.parent_logit_mlp.bias.grad, z.new_tensor([gradient]))
+
+
+def test_blocked_parent_logit_has_zero_gradient():
+    decoder = _cover_decoder()
+    z = torch.zeros(4, dtype=torch.float64)
+    column_logits = []
+
+    def retain_logit_gradients(module, inputs, output):
+        output.retain_grad()
+        column_logits.append(output)
+
+    decoder.parent_logit_mlp.register_forward_hook(retain_logit_gradients)
+    result = decoder.score(z, _cover_target(3, [(0, 1), (1, 2)]))
+    result.log_prob.backward()
+    assert len(column_logits) == 2
+    torch.testing.assert_close(column_logits[1].grad, z.new_tensor([[0], [0.5]]))
+
+
+def test_cover_score_under_cpu_bfloat16_autocast():
+    decoder = _cover_decoder(100, dtype=torch.float32)
+    z = torch.zeros(4)
+    head_dtypes = []
+    decoder.parent_logit_mlp.register_forward_hook(
+        lambda module, inputs, output: head_dtypes.append(output.dtype)
+    )
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+        result = decoder.score(z, _cover_target(3, [(0, 1), (1, 2)]))
+    assert head_dtypes == [torch.bfloat16, torch.bfloat16]
+    assert result.decision_count == 2
+    torch.testing.assert_close(result.log_prob, torch.tensor(0.0))
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+        result = decoder.score(z, _cover_target(2, []))
+    torch.testing.assert_close(result.log_prob, torch.tensor(-100.0))
+    result.log_prob.backward()
+    torch.testing.assert_close(decoder.parent_logit_mlp.bias.grad, torch.tensor([-1.0]))
