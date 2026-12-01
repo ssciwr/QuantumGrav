@@ -1,3 +1,4 @@
+from numbers import Integral
 from typing import Any, Sequence
 from pathlib import Path
 import logging
@@ -300,45 +301,57 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
     def forward(
         self,
         z: torch.Tensor,
-        teacher_forcing_targets: torch.Tensor | None = None,
-        atom_count: int | None = None,
+        teacher_forcing_targets: torch.Tensor | Sequence[torch.Tensor] | None = None,
+        atom_count: int | Sequence[int] | None = None,
     ):
+        """Decode a single latent [D] or a batch [B, D].
+
+        A single latent accepts one dense [N, N] target and an optional integer
+        count. Batched latents accept dense [B, N, N] targets or a sequence of
+        unpadded matrices, and a shared count or one count per graph. Counts,
+        when given with targets, must match the target sizes. Batched inputs
+        return a list of the same (links, features, log probability) tuples
+        returned for a single latent.
         """
-        Batch‑aware wrapper around autoregressive_decode().
-        Supports:
-            - z.dim() == 1 → decode single causal set
-            - z.dim() == 2 → sequentially decode each latent vector
-        """
-        # Single latent vector
-        if z.dim() == 1:
-            return self.autoregressive_decode(
-                z, teacher_forcing_targets=teacher_forcing_targets, atom_count=atom_count
-            )
+        self._validate_latent(z, (1, 2))
+        if z.ndim == 1:
+            return self.autoregressive_decode(z, teacher_forcing_targets, atom_count)
 
-        # Batched latents: process sequentially
-        if z.dim() == 2:
-            batches = z.size(0)
-            outputs = []
-            for batch in range(batches):
-                z_b = z[batch].view(-1)   # ensure 1‑D latent for autoregressive_decode
-
-                if teacher_forcing_targets is not None:
-                    tgt_b = teacher_forcing_targets[batch]
-                else:
-                    tgt_b = None
-
-                outputs.append(
-                    self.autoregressive_decode(
-                        z_b,
-                        teacher_forcing_targets=tgt_b,
-                        atom_count=atom_count,
-                    )
+        batch_size = z.shape[0]
+        if teacher_forcing_targets is None:
+            targets = [None] * batch_size
+        else:
+            targets = teacher_forcing_targets
+            if isinstance(targets, torch.Tensor):
+                self._validate_target_layout(targets, "teacher_forcing_targets")
+                if targets.ndim != 3:
+                    raise ValueError("Batched teacher_forcing_targets must have shape [B, N, N].")
+            elif not isinstance(targets, Sequence) or isinstance(targets, (str, bytes)):
+                raise ValueError("Batched teacher_forcing_targets must be a tensor or sequence of matrices.")
+            if len(targets) != batch_size:
+                raise ValueError(
+                    f"Expected {batch_size} teacher-forcing targets, got {len(targets)}."
                 )
-            return outputs
+            if not isinstance(targets, torch.Tensor) and any(target is None for target in targets):
+                raise ValueError("Provide a dense teacher-forcing target for every graph in the batch.")
 
-        raise ValueError(
-            f"Decoder expected z to have dim 1 or 2, but got shape {tuple(z.shape)}."
-        )
+        if isinstance(atom_count, Sequence) and not isinstance(atom_count, (str, bytes)):
+            if len(atom_count) != batch_size:
+                raise ValueError(f"Expected {batch_size} atom counts, got {len(atom_count)}.")
+            if any(count is None for count in atom_count):
+                raise ValueError("Every atom_count in a batch sequence must be a positive integer.")
+            counts = atom_count
+        else:
+            counts = [atom_count] * batch_size
+
+        inputs = [
+            self._validate_graph_inputs(latent, target, count, f"graph {i}")
+            for i, (latent, target, count) in enumerate(zip(z, targets, counts))
+        ]
+        return [
+            self._decode_graph(latent, target, count)
+            for latent, (target, count) in zip(z, inputs)
+        ]
 
     def autoregressive_decode(
         self,
@@ -346,86 +359,66 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         teacher_forcing_targets: torch.Tensor | None = None,
         atom_count: int | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
+        """Decode one graph from a floating latent vector.
+
+        A dense binary target uses source rows and destination columns, with
+        links only above the diagonal. In eval mode, supplying the atom count
+        alone samples a graph. The returned sparse links use the same
+        orientation as the target.
         """
-        Autoregressive CST-style decoder.
+        self._validate_latent(z, (1,))
+        target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph")
+        return self._decode_graph(z, target, count)
 
-        Sequentially generates a causal set by adding nodes one at a time and
-        sampling parent relations. At each step,
-        parent probabilities are computed for all existing nodes, optionally
-        modified by ancestor-based suppression to enforce transitive reduction.
+    @staticmethod
+    def _validate_latent(z, allowed_ranks):
+        if not isinstance(z, torch.Tensor) or not z.is_floating_point():
+            raise ValueError("Decoder latent z must be a floating-point tensor.")
+        if z.layout != torch.strided or z.ndim not in allowed_ranks:
+            shapes = "[D] or [B, D]" if len(allowed_ranks) == 2 else "[D]"
+            raise ValueError(f"Decoder expected a dense latent z of shape {shapes}, got {tuple(z.shape)}.")
+        if z.numel() == 0:
+            raise ValueError("Decoder latent z must contain a nonempty vector for each graph in a nonempty batch.")
 
-        The method supports both training (teacher forcing) and generative
-        sampling modes.
+    @staticmethod
+    def _validate_target_layout(target, label):
+        if not isinstance(target, torch.Tensor):
+            raise ValueError(f"{label} must be a dense tensor.")
+        if target.layout != torch.strided:
+            raise ValueError(f"{label} must be dense. Convert sparse targets with .to_dense().")
 
-        Args:
-            z (torch.Tensor):
-                One-dimensional latent vector of shape [latent_dim]. Represents
-                global conditioning information for the entire decoded causal set.
-
-            teacher_forcing_targets (torch.Tensor | None, optional):
-                Binary target adjacency matrix of shape [N, N] used for
-                teacher-forced training. If provided, decoding follows the target
-                graph structure and accumulates the log-likelihood of the observed
-                parent choices. Required when the module is in training mode.
-
-            atom_count (int | None, optional):
-                Number of nodes to generate when operating in sampling mode
-                (i.e. when teacher_forcing_targets is None). Ignored if
-                teacher_forcing_targets is provided.
-
-        Returns:
-            tuple:
-                - links (torch.Tensor):
-                    Generated link matrix of shape [N, N], where links[t, j] = 1
-                    indicates that node j is a parent of node t.
-                - X_out (torch.Tensor | None):
-                    Decoded node feature matrix of shape [N, feature_dim] if a
-                    node_feature_decoder is configured, otherwise None.
-                - total_logprob (torch.Tensor | None):
-                    Total log-likelihood of the decoded graph under teacher forcing,
-                    or None when sampling.
-
-        Raises:
-            ValueError:
-                - If the decoder is in training mode and teacher_forcing_targets
-                is None.
-                - If z is not a one-dimensional tensor.
-                - If neither teacher_forcing_targets nor atom_count is provided.
-        """
-
-
-        # Enforce teacher forcing during training
-        if self.training and teacher_forcing_targets is None:
-            raise ValueError(
-                "Decoder is in training mode but teacher_forcing_targets=None. "
-                "Training the autoregressive decoder requires teacher-forcing targets. "
-                "Use eval() mode for sampling/generation."
-            )
-
-        # latent must be a 1D tensor [latent_dim]
-        if z.dim() != 1:
-            raise ValueError(
-                f"Expected latent vector z to be 1-D (shape [latent_dim]), but got shape {tuple(z.shape)}. "
-                "Please pass z.squeeze(0) if you produced a batch of size 1."
-            )
-                
-        # Determine N_max (number of atoms to generate).
-        # Teacher forcing always determines N_max. If atom_count is also provided, warn and ignore it.
-        if teacher_forcing_targets is not None:
-            if atom_count is not None:
-                self.logger.warn(
-                    "Warning: Both atom_count and teacher_forcing_targets were provided. "
-                    "teacher_forcing_targets determines N_max; atom_count is ignored."
-                )
-            N_max = teacher_forcing_targets.size(0)
-        else:
-            # No teacher forcing → atom_count must be provided.
-            if atom_count is None:
+    def _validate_graph_inputs(self, z, target, count, label):
+        if count is not None and (
+            isinstance(count, bool) or not isinstance(count, Integral) or count <= 0
+        ):
+            raise ValueError(f"{label}: atom_count must be a positive integer, got {count!r}.")
+        if target is None:
+            if self.training:
                 raise ValueError(
-                    "Decoder requires atom_count when teacher_forcing_targets is not provided."
+                    "Training the autoregressive decoder requires teacher_forcing_targets. "
+                    "Use eval() mode for sampling/generation."
                 )
-            N_max = atom_count
+            if count is None:
+                raise ValueError("Decoder requires atom_count when teacher_forcing_targets is not provided.")
+            return None, int(count)
 
+        target_label = f"{label}: teacher_forcing_targets"
+        self._validate_target_layout(target, target_label)
+        if target.ndim != 2 or target.shape[0] != target.shape[1] or target.shape[0] == 0:
+            raise ValueError(f"{target_label} must have nonempty square shape [N, N].")
+        size = target.shape[0]
+        if count is not None and count != size:
+            raise ValueError(f"{label}: atom_count {count} does not match target size {size}.")
+        if target.is_complex() or target.is_quantized or not ((target == 0) | (target == 1)).all():
+            raise ValueError(f"{target_label} must contain finite binary values (0 or 1).")
+        if (target != 0).tril().any():
+            raise ValueError(
+                f"{target_label} has invalid orientation. Links must be strictly upper triangular "
+                "with parent rows, child columns, and a zero diagonal."
+            )
+        return target.to(device=z.device, dtype=z.dtype), size
+
+    def _decode_graph(self, z, teacher_forcing_targets, N_max):
         # initial structures
         h0 = self.init_state(z)
         hprev = h0.clone()
@@ -519,13 +512,16 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 new_state = self.node_updater(parent_states)      # GRU creates node state from parent nodes
             node_states.append(new_state)
 
-        X_hidden = torch.stack(node_states, dim=0)
-        X_out = self.node_feature_decoder(X_hidden) if self.node_feature_decoder is not None else None
+            X_out = self.node_feature_decoder(torch.stack(node_states, dim=0))
+        else:
+            X_out = None
         # Determine whether to compute log-likelihood
-        if teacher_forcing_targets is not None and len(step_logprobs) > 0:
+        if teacher_forcing_targets is None:
+            total_logprob = None
+        elif step_logprobs:
             total_logprob = torch.stack(step_logprobs).sum()
         else:
-            total_logprob = None
+            total_logprob = z.new_zeros(())
 
         if edge_index:
             idx = torch.tensor(edge_index, device=h0.device).T
@@ -563,20 +559,18 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             return [(L, X) for (L, X, _) in out]
 
     def compute_normalized_log_likelihood(self, z, teacher_forcing_targets):
+        """Return log likelihood per possible parent slot, with zero for a singleton."""
         out = self.forward(z, teacher_forcing_targets=teacher_forcing_targets)
 
-        if z.dim() == 1:
-            _, _, logprob = out
-            n = teacher_forcing_targets.size(0)
-            return logprob / (n * (n - 1) / 2)
+        def normalize(result):
+            links, _, logprob = result
+            n = links.shape[0]
+            return logprob if n == 1 else logprob / (n * (n - 1) / 2)
 
-        else:
-            results = []
-            for (L, X, logp), tgt in zip(out, teacher_forcing_targets):
-                n = tgt.size(0)
-                results.append(logp / (n * (n - 1) / 2))
-            return torch.stack(results, dim=0)
-    
+        if z.ndim == 1:
+            return normalize(out)
+        return torch.stack([normalize(result) for result in out])
+
     @classmethod
     def from_config(cls, config: dict) -> "AutoregressiveDecoder":
         """

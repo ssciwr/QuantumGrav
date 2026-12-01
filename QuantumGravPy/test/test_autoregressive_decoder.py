@@ -591,10 +591,10 @@ def test_eval_requires_atom_count_when_no_teacher_forcing(
         dec(z, teacher_forcing_targets=None, atom_count=None)
 
 # -------------------------------------------------------------------------
-# forward: atom_count must be ignored when teacher_forcing_targets is provided
+# forward: atom_count must agree with teacher_forcing_targets
 # -------------------------------------------------------------------------
 
-def test_atom_count_ignored_when_teacher_forcing_given(
+def test_atom_count_must_match_teacher_forcing_target(
     gru_args, gru_kwargs,
     parent_logit_mlp_type, parent_logit_mlp_args, parent_logit_mlp_kwargs,
     teacher_forcing_targets_small
@@ -613,12 +613,11 @@ def test_atom_count_ignored_when_teacher_forcing_given(
 
     dec.train()
 
-    # Provide conflicting atom_count (should be ignored)
-    atom_count_conflict = 10
+    with pytest.raises(ValueError, match="atom_count 10 does not match target size 3"):
+        dec(z, teacher_forcing_targets=teacher_forcing_targets, atom_count=10)
 
-    L, X, logp = dec(z, teacher_forcing_targets=teacher_forcing_targets, atom_count=atom_count_conflict)
+    L, X, logp = dec(z, teacher_forcing_targets=teacher_forcing_targets, atom_count=3)
 
-    # teacher_forcing_targets determine N_max, so shape must match teacher_forcing_targets
     assert L.shape[0] == teacher_forcing_targets.shape[0]
     assert L.shape[1] == teacher_forcing_targets.shape[0]
     L_dense = _maybe_dense(L)
@@ -1100,3 +1099,121 @@ def test_named_parameters_include_expected_modules(
         module = getattr(dec, module_name)
         assert module is not None
         assert any(name.startswith(f"{module_name}.") for name in param_names)
+
+
+@pytest.fixture
+def contract_decoder():
+    return QG.models.AutoregressiveDecoder(
+        gru_args=[4, 4],
+        parent_logit_mlp_type=torch.nn.Linear,
+        parent_logit_mlp_args=[8, 1],
+    ).eval()
+
+
+def test_chain_round_trips_with_binary_target_dtypes(contract_decoder):
+    z = torch.randn(4)
+    chain = torch.tensor([[0, 1, 0], [0, 0, 1], [0, 0, 0]])
+    _, _, expected_score = contract_decoder(z, chain.float())
+    for target in (chain, chain.bool(), chain.double()):
+        links, _, score = contract_decoder(z, target)
+        torch.testing.assert_close(links.to_dense(), chain.float())
+        torch.testing.assert_close(score, expected_score)
+
+    with pytest.raises(ValueError, match="orientation"):
+        contract_decoder(z, chain.T)
+
+
+@pytest.mark.parametrize(
+    ("target", "error"),
+    [
+        (torch.eye(2), "orientation"),
+        (torch.tensor([[0., 0.5], [0., 0.]]), "finite binary"),
+        (torch.tensor([[0., float("nan")], [0., 0.]]), "finite binary"),
+        (torch.tensor([[0., float("inf")], [0., 0.]]), "finite binary"),
+        (torch.zeros(2, 3), "square shape"),
+        (torch.zeros(0, 0), "nonempty square shape"),
+        (torch.zeros(2, 2).to_sparse(), "to_dense"),
+    ],
+)
+def test_invalid_target_rejected(contract_decoder, target, error):
+    with pytest.raises(ValueError, match=error):
+        contract_decoder.autoregressive_decode(torch.randn(4), target)
+
+
+@pytest.mark.parametrize("count", [0, -1, 2.5, 2.0, True, "2", torch.tensor(2)])
+def test_invalid_atom_count_rejected(contract_decoder, count):
+    with pytest.raises(ValueError, match="positive integer"):
+        contract_decoder(torch.randn(4), atom_count=count)
+
+
+@pytest.mark.parametrize("z", [torch.zeros(4, dtype=torch.int64), torch.zeros(1, 2, 4), torch.zeros(0, 4)])
+def test_invalid_latent_rejected(contract_decoder, z):
+    with pytest.raises(ValueError, match="latent"):
+        contract_decoder(z, atom_count=2)
+
+
+@pytest.mark.parametrize("size", [1, 3])
+def test_batched_target_and_count_cardinalities(contract_decoder, size):
+    z = torch.randn(2, 4)
+    targets = [torch.zeros(2, 2)] * size
+    for batch_targets in (targets, torch.stack(targets)):
+        with pytest.raises(ValueError, match=f"Expected 2 teacher-forcing targets, got {size}"):
+            contract_decoder(z, batch_targets)
+    with pytest.raises(ValueError, match=f"Expected 2 atom counts, got {size}"):
+        contract_decoder(z, atom_count=[2] * size)
+
+
+def test_batch_validates_every_graph_before_growth(contract_decoder, monkeypatch):
+    def unexpected_growth(_):
+        pytest.fail("Graph growth started before validation finished")
+
+    monkeypatch.setattr(contract_decoder, "init_state", unexpected_growth)
+    z = torch.randn(2, 4)
+    targets = [torch.zeros(1, 1), torch.zeros(4, 4)]
+    with pytest.raises(ValueError, match="graph 1: atom_count 3 does not match target size 4"):
+        contract_decoder(z, targets, atom_count=[1, 3])
+    with pytest.raises(ValueError, match="graph 1: atom_count must be a positive integer"):
+        contract_decoder(z, atom_count=[1, False])
+
+
+@pytest.mark.parametrize("with_features", [False, True])
+@pytest.mark.parametrize(
+    "device",
+    [
+        "cpu",
+        pytest.param("cuda", marks=pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA unavailable")),
+    ],
+)
+def test_singleton_and_edgeless_graphs_in_mixed_batch(contract_decoder, with_features, device):
+    if with_features:
+        contract_decoder.node_feature_decoder = torch.nn.Linear(4, 2)
+    contract_decoder.to(device)
+    z = torch.randn(2, 4, device=device)
+    targets = [torch.zeros(1, 1), torch.zeros(4, 4)]
+    forced = contract_decoder(z, targets, atom_count=[1, 4])
+    sampled = contract_decoder(z, atom_count=(1, 4))
+    for outputs in (forced, sampled):
+        for size, (links, features, _) in zip((1, 4), outputs):
+            assert links.shape == (size, size)
+            assert links.device == z.device
+            if with_features:
+                assert features.shape == (size, 2)
+                assert features.device == z.device
+            else:
+                assert features is None
+        assert outputs[0][0]._nnz() == 0
+
+    assert forced[1][0]._nnz() == 0
+    assert sampled[0][2] is None
+    assert forced[0][2].shape == ()
+    assert forced[0][2].item() == 0
+    assert forced[1][2].item() < 0
+    assert all(score.device == z.device for _, _, score in forced)
+    normalized = contract_decoder.compute_normalized_log_likelihood(z, targets)
+    torch.testing.assert_close(normalized, torch.stack((forced[0][2], forced[1][2] / 6)))
+    contract_decoder.train()
+    singleton_score = contract_decoder.compute_normalized_log_likelihood(z[0], targets[0])
+    torch.testing.assert_close(singleton_score, z.new_zeros(()))
+
+    singleton_scores = contract_decoder.compute_normalized_log_likelihood(z, [targets[0], targets[0]])
+    torch.testing.assert_close(singleton_scores, z.new_zeros(2))
