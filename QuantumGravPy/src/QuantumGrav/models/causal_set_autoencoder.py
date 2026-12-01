@@ -1,6 +1,8 @@
 """Batch-aware composition and trainer adapters for causal-set reconstruction."""
 
 from dataclasses import dataclass
+from math import isfinite
+from numbers import Integral, Real
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -11,7 +13,12 @@ from torch_geometric.data import Batch
 from ..config_utils import dump_run_config, get_loader, write_run_file
 from ..reconstruction_data import batch_to_link_targets
 from .autoregressive_decoder import AutoregressiveDecoder, GraphScore
-from .embedding_to_latent import GraphEmbeddingToLatent
+from .embedding_to_latent import (
+    GraphEmbeddingToLatent,
+    LatentMode,
+    _require_finite,
+    posterior_kl_per_dimension,
+)
 from .gnn_block import GNNBlock
 
 
@@ -24,6 +31,20 @@ class AutoencoderScore:
 
     latent: LatentOutput
     graphs: list[GraphScore]
+    latent_mode: LatentMode = "deterministic"
+
+
+@dataclass(frozen=True)
+class VariationalObjective:
+    """One posterior-sampled objective and its unreduced diagnostics."""
+
+    nll: torch.Tensor
+    kl: torch.Tensor
+    kl_per_dimension: torch.Tensor
+    posterior_mean: torch.Tensor
+    beta: float
+    per_graph: torch.Tensor
+    loss: torch.Tensor
 
 
 class CausalSetAutoencoder(torch.nn.Module):
@@ -82,17 +103,49 @@ class CausalSetAutoencoder(torch.nn.Module):
         edge_index: torch.Tensor,
         *,
         batch: torch.Tensor | None = None,
+        latent_mode: LatentMode | None = None,
+        generator: torch.Generator | None = None,
     ) -> LatentOutput:
-        return self.latent(self.encoder(x, edge_index), batch=batch)
+        return self.latent(
+            self.encoder(x, edge_index),
+            batch=batch,
+            latent_mode=latent_mode,
+            generator=generator,
+        )
 
-    def score(self, batch: Batch) -> AutoencoderScore:
-        """Teacher-force the observed links, independently of module mode."""
+    def _decoder_latent(self, z: torch.Tensor) -> torch.Tensor:
+        # Sampling stays at least float32 even if the decoder has low-precision weights.
+        dtype = self.decoder.node_updater.gru.weight_ih.dtype
+        if z.dtype == torch.float32 and dtype in (torch.float16, torch.bfloat16):
+            z = z.to(dtype)
+            _require_finite(z, "Decoder latent")
+        return z
+
+    def score(
+        self,
+        batch: Batch,
+        *,
+        latent_mode: LatentMode | None = None,
+        generator: torch.Generator | None = None,
+    ) -> AutoencoderScore:
+        """Teacher-force the observed links with the requested latent policy."""
+        latent_mode = self.latent.resolve_latent_mode(latent_mode)
         targets = batch_to_link_targets(batch)
-        latent = self.encode(batch.x, batch.edge_index, batch=batch.batch)
-        return AutoencoderScore(latent, self.decoder.score(latent[0], targets))
+        latent = self.encode(
+            batch.x, batch.edge_index, batch=batch.batch,
+            latent_mode=latent_mode, generator=generator,
+        )
+        z = latent[0] if latent_mode == "deterministic" else self._decoder_latent(latent[0])
+        return AutoencoderScore(latent, self.decoder.score(z, targets), latent_mode)
 
-    def forward(self, batch: Batch) -> AutoencoderScore:
-        return self.score(batch)
+    def forward(
+        self,
+        batch: Batch,
+        *,
+        latent_mode: LatentMode | None = None,
+        generator: torch.Generator | None = None,
+    ) -> AutoencoderScore:
+        return self.score(batch, latent_mode=latent_mode, generator=generator)
 
     def reconstruct(
         self,
@@ -101,10 +154,43 @@ class CausalSetAutoencoder(torch.nn.Module):
         *,
         batch: torch.Tensor | None = None,
         atom_count: int | Sequence[int],
+        latent_mode: LatentMode | None = None,
+        generator: torch.Generator | None = None,
     ) -> list[tuple[torch.Tensor, torch.Tensor | None, None]]:
-        """In eval mode, sample covers at the supplied sizes using PyTorch RNG."""
-        z, _, _ = self.encode(x, edge_index, batch=batch)
-        return self.decoder(z, atom_count=atom_count)
+        """In eval mode, sample covers at supplied sizes from encoded latents."""
+        z, mu, _ = self.encode(
+            x, edge_index, batch=batch, latent_mode=latent_mode, generator=generator,
+        )
+        if mu is not None:
+            z = self._decoder_latent(z)
+        return self.decoder(z, atom_count=atom_count, generator=generator)
+
+    def generate_prior(
+        self,
+        *,
+        atom_count: int | Sequence[int],
+        latent_width: int,
+        generator: torch.Generator | None = None,
+    ) -> list[tuple[torch.Tensor, torch.Tensor | None, None]]:
+        """Sample one standard-normal latent and a cover graph per supplied size."""
+        self.latent.resolve_latent_mode("posterior_sample")
+        if self.decoder.training:
+            raise ValueError("Prior generation requires eval() mode.")
+        if isinstance(latent_width, bool) or not isinstance(latent_width, Integral) or latent_width <= 0:
+            raise ValueError("latent_width must be a positive integer.")
+        counts = tuple(atom_count) if isinstance(atom_count, Sequence) else (atom_count,)
+        if not counts or any(
+            isinstance(count, bool) or not isinstance(count, Integral) or count <= 0
+            for count in counts
+        ):
+            raise ValueError("atom_count must supply at least one positive integer size.")
+        reference = self.decoder.node_updater.gru.weight_ih
+        dtype = torch.promote_types(torch.float32, reference.dtype)
+        z = torch.randn(
+            (len(counts), int(latent_width)), device=reference.device, dtype=dtype,
+            generator=generator,
+        )
+        return self.decoder(self._decoder_latent(z), atom_count=counts, generator=generator)
 
     def save(self, path: str | Path) -> None:
         """Atomically save the tensor state and versioned YAML constructor settings."""
@@ -175,12 +261,32 @@ def apply_autoencoder_score(model: CausalSetAutoencoder, batch: Batch) -> Autoen
     return model(batch)
 
 
-def apply_autoencoder_reconstruction(model: CausalSetAutoencoder, batch: Batch):
+def apply_posterior_sample_score(
+    model: CausalSetAutoencoder, batch: Batch, *, generator: torch.Generator | None = None
+) -> AutoencoderScore:
+    """Apply the VAE with explicit posterior sampling for training or evaluation."""
+    return model(batch, latent_mode="posterior_sample", generator=generator)
+
+
+def apply_posterior_mean_score(model: CausalSetAutoencoder, batch: Batch) -> AutoencoderScore:
+    """Score observed covers using the posterior mean in evaluation."""
+    return model(batch, latent_mode="posterior_mean")
+
+
+def apply_autoencoder_reconstruction(
+    model: CausalSetAutoencoder,
+    batch: Batch,
+    *,
+    latent_mode: LatentMode | None = None,
+    generator: torch.Generator | None = None,
+):
     return model.reconstruct(
         batch.x,
         batch.edge_index,
         batch=batch.batch,
         atom_count=batch.ptr.diff().tolist(),
+        latent_mode=latent_mode,
+        generator=generator,
     )
 
 
@@ -208,3 +314,35 @@ def train_graph_nll(score: AutoencoderScore, batch: Batch, trainer) -> torch.Ten
 
 def evaluate_graph_nll(score: AutoencoderScore, batch: Batch) -> torch.Tensor:
     return mean_graph_nll(score)
+
+
+def variational_objective(score: AutoencoderScore, *, beta: float = 1.0) -> VariationalObjective:
+    """Average total NLL plus beta times analytic KL across posterior-sampled graphs."""
+    _, mu, logvar = score.latent
+    if score.latent_mode != "posterior_sample" or mu is None or logvar is None:
+        raise ValueError("Variational objective requires a posterior-sampled score.")
+    if isinstance(beta, bool) or not isinstance(beta, Real) or not isfinite(beta) or beta < 0:
+        raise ValueError("VAE beta must be finite and nonnegative.")
+    kl_per_dimension = posterior_kl_per_dimension(mu, logvar)
+    if len(score.graphs) != mu.shape[0]:
+        raise ValueError("Variational objective requires one decoder score per posterior row.")
+    log_probs = torch.stack([graph.log_prob for graph in score.graphs])
+    dtype = torch.promote_types(kl_per_dimension.dtype, log_probs.dtype)
+    nll = -log_probs.to(dtype)
+    kl = kl_per_dimension.to(dtype).sum(dim=-1)
+    per_graph = nll + beta * kl
+    loss = per_graph.mean()
+    _require_finite(nll, "VAE reconstruction NLL")
+    _require_finite(kl, "VAE graph KL")
+    _require_finite(loss, "VAE objective")
+    return VariationalObjective(nll, kl, kl_per_dimension, mu, float(beta), per_graph, loss)
+
+
+def train_variational_objective(score: AutoencoderScore, batch: Batch, trainer) -> torch.Tensor:
+    """Compute the VAE loss, including KL for graphs with no link decisions."""
+    return variational_objective(score, beta=trainer.config["training"].get("beta", 1.0)).loss
+
+
+def estimate_negative_elbo(score: AutoencoderScore, batch: Batch) -> torch.Tensor:
+    """Estimate mean negative ELBO from one posterior draw per graph and analytic KL."""
+    return variational_objective(score).loss

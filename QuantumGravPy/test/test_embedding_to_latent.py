@@ -818,3 +818,43 @@ def test_latent_accepts_bound_callable_configuration():
     z, mu, logvar = latent(torch.tensor([[1.0, 2.0], [3.0, 4.0]]))
     torch.testing.assert_close(z, torch.tensor([[4.0, 6.0]]))
     assert mu is None and logvar is None
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32, torch.float64])
+def test_bounded_posterior_sampling_and_kl_share_parameters(dtype):
+    from QuantumGrav.models.embedding_to_latent import posterior_kl_per_dimension
+
+    latent = _mean_latent(
+        mu_head_type=lambda h: h,
+        logvar_head_type=lambda h: h * 0 + h.new_tensor([-1000, 1000, 1]),
+    )
+    x = torch.tensor([[2, 0, 1]], dtype=dtype, requires_grad=True)
+    seed = 123
+    generator = torch.Generator().manual_seed(seed)
+    z, mu, logvar = latent(x, generator=generator)
+    expected_dtype = torch.float64 if dtype == torch.float64 else torch.float32
+    assert z.dtype == mu.dtype == logvar.dtype == expected_dtype
+    torch.testing.assert_close(logvar, torch.tensor([[-20, 20, 1]], dtype=expected_dtype))
+    eps = torch.randn(z.shape, dtype=z.dtype, generator=torch.Generator().manual_seed(seed))
+    torch.testing.assert_close(z, mu + logvar.mul(0.5).exp() * eps)
+    kl = posterior_kl_per_dimension(mu, logvar)
+    torch.testing.assert_close(kl, (mu.square() + logvar.exp() - 1 - logvar) / 2)
+    assert torch.isfinite(z).all() and torch.isfinite(kl).all()
+    (z.sum() + kl.sum()).backward()
+    assert torch.isfinite(x.grad).all()
+    assert x.grad.count_nonzero() == 3
+
+
+@pytest.mark.parametrize(("head", "message"), [
+    ("mu_head_type", "Mean head contains nonfinite"),
+    ("logvar_head_type", "Log-variance head contains nonfinite"),
+])
+def test_nonfinite_posterior_heads_fail_before_advancing_rng(head, message):
+    config = dict.fromkeys(("mu_head_type", "logvar_head_type"), torch.nn.Identity)
+    config[head] = lambda h: h * float("inf")
+    latent = _mean_latent(**config)
+    generator = torch.Generator().manual_seed(5)
+    initial_state = generator.get_state()
+    with pytest.raises(ValueError, match=message):
+        latent(torch.ones(1, 2), generator=generator)
+    assert torch.equal(generator.get_state(), initial_state)

@@ -19,6 +19,8 @@ from QuantumGrav.models.causal_set_autoencoder import (
     apply_autoencoder_reconstruction,
     apply_autoencoder_score,
     evaluate_graph_nll,
+    mean_graph_nll,
+
     train_graph_nll,
 )
 
@@ -323,6 +325,7 @@ def test_fresh_process_reopens_run_and_tests_exact_selection(config, dataset, tm
         from QuantumGrav.models.causal_set_autoencoder import (
             apply_autoencoder_reconstruction, apply_autoencoder_score,
             evaluate_graph_nll, train_graph_nll,
+
         )
 
         run, root, expected_path = map(Path, sys.argv[1:])
@@ -393,3 +396,130 @@ def test_checkpoint_selection_weights_validation_by_graph_count(config):
     assert trainer.best_epoch == 0
     selection = yaml.safe_load(trainer.selection_path.read_text())
     assert selection["checkpoint"] == "model_checkpoints/model__0_current_best.pt"
+
+
+def test_variational_objective_analytic_reductions_and_sign():
+    from QuantumGrav.models import AutoencoderScore, GraphScore
+    from QuantumGrav.models.causal_set_autoencoder import variational_objective
+
+    mu = torch.tensor([[0.0, 0.0], [2.0, 1.0]], requires_grad=True)
+    logvar = torch.tensor([[0.0, 0.0], [0.0, np.log(2.0)]], requires_grad=True)
+    links = torch.zeros(3, 3).to_sparse()
+    graphs = [
+        GraphScore(links, None, torch.tensor(-4.0), 2),
+        GraphScore(links, None, torch.tensor(-1.0), 1),
+    ]
+    score = AutoencoderScore((mu, mu, logvar), graphs, "posterior_sample")
+    result = variational_objective(score, beta=0.25)
+    expected_per_dimension = torch.tensor([[0.0, 0.0], [2.0, 1.0 - 0.5 * np.log(2)]])
+    assert result.beta == 0.25
+    torch.testing.assert_close(result.kl_per_dimension, expected_per_dimension)
+    torch.testing.assert_close(result.kl, expected_per_dimension.sum(dim=1))
+    torch.testing.assert_close(result.nll, torch.tensor([4.0, 1.0]).to(result.nll))
+    torch.testing.assert_close(result.per_graph, result.nll + 0.25 * result.kl)
+    expected_loss = (5.0 + 0.25 * (3 - 0.5 * np.log(2))) / 2
+    torch.testing.assert_close(result.loss, result.loss.new_tensor(expected_loss))
+    assert mean_graph_nll(score).item() == 2.5
+    assert variational_objective(score).beta == 1
+    result.loss.backward()
+    assert mu.grad[1, 0].item() == 0.25
+    assert logvar.grad[1, 1].item() == pytest.approx(0.0625)
+
+
+def test_posterior_score_and_reconstruction_have_replayable_streams(vae_model_config, dataset):
+    from QuantumGrav.models.causal_set_autoencoder import estimate_negative_elbo
+
+    model = CausalSetAutoencoder.from_config(vae_model_config).eval()
+    fixture = next(iter(DataLoader(Subset(dataset, [2, 7]), batch_size=2)))
+    train_rng = torch.Generator().manual_seed(47)
+    eval_rng = torch.Generator().manual_seed(48)
+    replay_train = torch.Generator().manual_seed(47)
+    replay_eval = torch.Generator().manual_seed(48)
+    role = "posterior_sample"
+    global_state = torch.get_rng_state()
+    train_score = model.score(fixture, latent_mode=role, generator=train_rng)
+    eval_samples = apply_autoencoder_reconstruction(model, fixture, latent_mode=role, generator=eval_rng)
+    again = model.score(fixture, latent_mode=role, generator=train_rng)
+    for expected in (train_score, again):
+        replay = model.score(fixture, latent_mode=role, generator=replay_train)
+        torch.testing.assert_close(replay.latent[0], expected.latent[0], rtol=0, atol=0)
+        assert estimate_negative_elbo(replay, fixture) == estimate_negative_elbo(expected, fixture)
+    assert not torch.equal(train_score.latent[0], again.latent[0])
+    replay_samples = apply_autoencoder_reconstruction(model, fixture, latent_mode=role, generator=replay_eval)
+    for (links, _, _), (expected, _, _) in zip(replay_samples, eval_samples, strict=True):
+        assert torch.equal(links.to_dense(), expected.to_dense())
+    assert torch.equal(eval_rng.get_state(), replay_eval.get_state())
+    assert torch.equal(torch.get_rng_state(), global_state)
+
+    initial = eval_rng.get_state()
+    mean = model.score(fixture, latent_mode="posterior_mean", generator=eval_rng)
+    repeat = model.score(fixture, latent_mode="posterior_mean")
+    assert torch.equal(initial, eval_rng.get_state())
+    assert mean.latent[0] is mean.latent[1]
+    assert torch.equal(mean.latent[0], repeat.latent[0])
+    assert evaluate_graph_nll(mean, fixture) == evaluate_graph_nll(repeat, fixture)
+    with pytest.raises(ValueError, match="posterior-sampled score"):
+        estimate_negative_elbo(mean, fixture)
+
+
+def test_prior_draws_valid_covers_at_supplied_sizes(vae_model_config):
+    model = CausalSetAutoencoder.from_config(vae_model_config).eval()
+    counts = [1, 5, 6, 8]
+    seed = 504
+    kwargs = {"atom_count": counts, "latent_width": 4}
+    generator = torch.Generator().manual_seed(seed)
+    samples = model.generate_prior(**kwargs, generator=generator)
+    replay_rng = torch.Generator().manual_seed(seed)
+    latent = torch.randn((len(counts), 4), generator=replay_rng)
+    replay = model.decoder(latent, atom_count=counts, generator=replay_rng)
+    for count, (links, _, _), (expected, _, _) in zip(counts, samples, replay, strict=True):
+        assert links.shape == (count, count)
+        assert torch.equal(links.to_dense(), expected.to_dense())
+    # The exact-cover scorer rejects both reversed and redundant links.
+    scores = model.decoder.score(latent, [links.to_dense() for links, _, _ in samples])
+    assert all(torch.isfinite(graph.log_prob) for graph in scores)
+    assert torch.equal(generator.get_state(), replay_rng.get_state())
+
+
+def test_public_vae_training_keeps_singleton_kl_and_nll_checkpoint(config, vae_model_config, dataset):
+    from functools import partial
+
+    from QuantumGrav.models.causal_set_autoencoder import (
+        apply_posterior_mean_score,
+        apply_posterior_sample_score,
+        estimate_negative_elbo,
+        train_variational_objective,
+        variational_objective,
+    )
+
+    config["training"].update(num_epochs=1, beta=0.5)
+    trainer = Trainer(
+        config,
+        train_variational_objective,
+        apply_model=apply_posterior_sample_score,
+        validator=DefaultValidator("cpu", evaluate_graph_nll, apply_posterior_mean_score),
+    )
+    train_loader, val_loader, _ = trainer.prepare_dataloaders(
+        train_dataset=Subset(dataset, [0, 1]),
+        val_dataset=Subset(dataset, [2, 3]),
+        test_dataset=Subset(dataset, [4, 5]),
+    )
+    model = trainer.initialize_model()
+    optimizer = trainer.initialize_optimizer()
+    params = [model.latent.mu_head.bias, model.latent.logvar_head.bias]
+    initial = [param.detach().clone() for param in params]
+    score = apply_posterior_sample_score(model, next(iter(train_loader)))
+    result = variational_objective(score, beta=0.5)
+    assert result.nll.count_nonzero() == 0 and result.kl.min() > 0
+    torch.testing.assert_close(train_variational_objective(score, None, trainer), result.loss)
+    steps = []
+    optimizer.register_step_post_hook(lambda *_: steps.append(trainer.epoch))
+    history, validation = trainer.run_training(train_loader, val_loader)
+    assert torch.isfinite(history).all() and np.isfinite(np.asarray(validation)).all()
+    assert steps == [0] and trainer.best_epoch == 0
+    assert all(not torch.equal(p, before) for p, before in zip(params, initial, strict=True))
+    eval_generator = torch.Generator().manual_seed(7)
+    estimate = DefaultEvaluator(
+        "cpu", estimate_negative_elbo, partial(apply_posterior_sample_score, generator=eval_generator)
+    )
+    assert all(torch.isfinite(loss) for loss in estimate.evaluate(model, val_loader))

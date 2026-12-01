@@ -1,11 +1,45 @@
 from inspect import isclass
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Literal, Sequence
 
 import jsonschema
 import torch
 
 from .. import base
 from ..gnn_model import instantiate_type
+
+LatentMode = Literal["deterministic", "posterior_mean", "posterior_sample"]
+LOGVAR_BOUNDS = (-20.0, 20.0)
+
+
+def _require_finite(value: torch.Tensor, stage: str) -> None:
+    if not torch.isfinite(value).all():
+        raise ValueError(f"{stage} contains nonfinite values.")
+
+
+def _posterior_parameters(
+    mu: torch.Tensor, logvar: torch.Tensor, graph_count: int | None = None
+) -> tuple[torch.Tensor, torch.Tensor]:
+    if graph_count is None:
+        graph_count = mu.shape[0] if isinstance(mu, torch.Tensor) and mu.ndim else 0
+    _validate_graph_tensor(mu, graph_count, "Mean head")
+    _validate_graph_tensor(logvar, graph_count, "Log-variance head")
+    if mu.shape != logvar.shape or graph_count == 0:
+        raise ValueError("Mean and log-variance heads must return nonempty tensors of the same shape.")
+    if mu.device != logvar.device:
+        raise ValueError("Mean and log-variance heads must return tensors on the same device.")
+    _require_finite(mu, "Mean head")
+    _require_finite(logvar, "Log-variance head")
+    dtype = torch.promote_types(torch.float32, torch.promote_types(mu.dtype, logvar.dtype))
+    return mu.to(dtype), logvar.to(dtype).clamp(*LOGVAR_BOUNDS)
+
+
+def posterior_kl_per_dimension(mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
+    """Return one analytic standard-normal KL contribution per graph and dimension."""
+    mu, logvar = _posterior_parameters(mu, logvar)
+    kl = 0.5 * (mu.square() + (torch.expm1(logvar) - logvar))
+    _require_finite(kl, "Posterior KL")
+    return kl
+
 
 def _instantiate_component(
     component: type | torch.nn.Module | Callable,
@@ -26,6 +60,7 @@ def _instantiate_component(
 def _validate_graph_tensor(value: Any, graph_count: int, stage: str) -> None:
     if (
         not isinstance(value, torch.Tensor)
+        or value.layout != torch.strided
         or value.ndim != 2
         or value.shape[0] != graph_count
         or value.shape[1] == 0
@@ -234,14 +269,33 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
             )
 
 
+    def resolve_latent_mode(self, latent_mode: LatentMode | None = None) -> LatentMode:
+        """Resolve the legacy default and reject modes that require different heads."""
+        variational = self.mu_head is not None
+        if latent_mode is None:
+            return "posterior_sample" if variational else "deterministic"
+        if latent_mode == "deterministic" and not variational:
+            return latent_mode
+        if latent_mode in ("posterior_mean", "posterior_sample") and variational:
+            return latent_mode
+        raise ValueError(f"Invalid latent_mode {latent_mode!r} for the configured latent heads.")
+
     def forward(
-        self, embeddings: torch.Tensor, batch: torch.Tensor | None = None
+        self,
+        embeddings: torch.Tensor,
+        batch: torch.Tensor | None = None,
+        *,
+        latent_mode: LatentMode | None = None,
+        generator: torch.Generator | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         """Return (z, mu, logvar) with one row per graph in ascending graph ID.
 
         Embeddings have shape [N, F]. Batch assigns each node to a graph,
         starting at zero with contiguous graph IDs. Omit it for a single graph.
-        In deterministic mode, mu and logvar are both None.
+        In deterministic mode, mu and logvar are both None. With VAE heads,
+        the default draws a posterior sample. Use posterior_mean for z = mu.
+        Effective log variance is clipped to [-20, 20]. Posterior arithmetic
+        and outputs use at least float32 and preserve float64.
         """
         if (
             not isinstance(embeddings, torch.Tensor)
@@ -251,6 +305,7 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
         ):
             raise ValueError("Node embeddings must be a nonempty floating tensor of shape [N, F].")
 
+        latent_mode = self.resolve_latent_mode(latent_mode)
         graph_count = 1
         if batch is not None:
             if (
@@ -286,14 +341,16 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
 
         mu = self.mu_head(h)
         logvar = self.logvar_head(h)
-        _validate_graph_tensor(mu, graph_count, "Mean head")
-        _validate_graph_tensor(logvar, graph_count, "Log-variance head")
-        if mu.shape != logvar.shape:
-            raise ValueError("Mean and log-variance heads must return tensors of the same shape.")
+        mu, logvar = _posterior_parameters(mu, logvar, graph_count)
+        if mu.device != h.device:
+            raise ValueError("Posterior heads must return tensors on the pooled embedding device.")
+        if latent_mode == "posterior_mean":
+            return mu, mu, logvar
 
         std = torch.exp(0.5 * logvar)
-        eps = torch.randn_like(std)
+        eps = torch.randn(std.shape, dtype=std.dtype, device=std.device, generator=generator)
         z = mu + eps * std
+        _require_finite(z, "Posterior sample")
         return z, mu, logvar
 
     @classmethod

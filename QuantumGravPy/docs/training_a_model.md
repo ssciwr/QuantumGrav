@@ -738,3 +738,74 @@ settings. Scores from the former soft-suppression decoder are incompatible with
 exact cover-set probabilities, even when architectures share tensor shapes.
 These checkpoints are model snapshots for evaluation and inference. They
 contain weights and constructor settings, with no training continuation state.
+
+
+### Variational causal-set autoencoder
+
+Add the following to the CPU example's model config before constructing the
+trainer. The posterior heads produce four means and four raw log variances per
+graph. The model clips effective log variance to the interval from −20 to 20
+for both sampling and KL. Gradients through the variance head are zero where
+the raw output falls outside that interval.
+
+```python
+from functools import partial
+
+import torch
+from QuantumGrav import DefaultEvaluator, DefaultValidator, Trainer
+from QuantumGrav.models.causal_set_autoencoder import (
+    apply_posterior_mean_score,
+    apply_posterior_sample_score,
+    estimate_negative_elbo,
+    evaluate_graph_nll,
+    train_variational_objective,
+    variational_objective,
+)
+
+for head in ("mu", "logvar"):
+    config["model"]["latent"][f"{head}_head_type"] = torch.nn.Linear
+    config["model"]["latent"][f"{head}_head_args"] = [4, 4]
+config["training"]["beta"] = 1.0
+
+trainer = Trainer(
+    config,
+    train_variational_objective,
+    apply_model=apply_posterior_sample_score,
+    validator=DefaultValidator("cpu", evaluate_graph_nll, apply_posterior_mean_score),
+)
+train_loader, val_loader, test_loader = trainer.prepare_dataloaders(dataset)
+trainer.run_training(train_loader, val_loader)
+
+eval_rng = torch.Generator(device="cpu").manual_seed(307)
+elbo_evaluator = DefaultEvaluator(
+    "cpu",
+    estimate_negative_elbo,
+    partial(apply_posterior_sample_score, generator=eval_rng),
+)
+batch_estimates = elbo_evaluator.evaluate(trainer.model, val_loader)
+counts = elbo_evaluator.batch_graph_counts
+mean_estimate = sum(value * count for value, count in zip(batch_estimates, counts)) / sum(counts)
+
+with torch.no_grad():
+    score = trainer.model.score(next(iter(val_loader)), latent_mode="posterior_sample", generator=eval_rng)
+    diagnostic = variational_objective(score)
+    # Collect these rows over the validation set before reducing along the graph axis.
+    kl_rows = diagnostic.kl_per_dimension
+    posterior_mean_rows = diagnostic.posterior_mean
+```
+
+Training averages total decoder NLL plus β times the standard-normal KL over
+graphs. A singleton still contributes KL. At β = 1, each batch estimate above
+uses one posterior draw per graph and the analytic KL to estimate negative
+ELBO. The trainer selects checkpoints by mean posterior-mean reconstruction
+NLL in this example. That score measures the observed links from the mean
+latent. The training draw uses PyTorch's configured training seed and the
+evaluation draw uses its own device-compatible generator.
+
+In evaluation mode, `model.reconstruct(..., latent_mode="posterior_mean",
+generator=...)` uses the posterior mean with stochastic cover draws. Change
+the mode to `"posterior_sample"` to also draw the latent. For unconditional
+latents at known sizes, use `model.generate_prior(atom_count=[3, 5],
+latent_width=4, generator=...)`. Its generator drives both the
+standard-normal and Bernoulli draws. Reset a generator to its original seed
+or state to replay the same draws on the same device.

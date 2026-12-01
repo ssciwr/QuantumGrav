@@ -313,6 +313,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         z: torch.Tensor,
         teacher_forcing_targets: torch.Tensor | Sequence[torch.Tensor] | None = None,
         atom_count: int | Sequence[int] | None = None,
+        *,
+        generator: torch.Generator | None = None,
     ):
         """Decode a single latent [D] or a batch [B, D].
 
@@ -321,9 +323,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         unpadded matrices, and a shared count or one count per graph. Counts,
         when given with targets, must match the target sizes. Batched inputs
         return a list of the same (links, features, log probability) tuples
-        returned for a single latent.
+        returned for a single latent. Free draws use the optional generator.
         """
-        decoded = self._decode(z, teacher_forcing_targets, atom_count)
+        decoded = self._decode(z, teacher_forcing_targets, atom_count, generator)
         if z.ndim == 1:
             return decoded[:3]
         return [result[:3] for result in decoded]
@@ -342,11 +344,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             return GraphScore(*decoded)
         return [GraphScore(*result) for result in decoded]
 
-    def _decode(self, z, teacher_forcing_targets, atom_count):
+    def _decode(self, z, teacher_forcing_targets, atom_count, generator=None):
         self._validate_latent(z, (1, 2))
         if z.ndim == 1:
             target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph 0")
-            return self._decode_graph(z, target, count, 0)
+            return self._decode_graph(z, target, count, 0, generator)
 
         batch_size = z.shape[0]
         if teacher_forcing_targets is None:
@@ -380,7 +382,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             for i, (latent, target, count) in enumerate(zip(z, targets, counts))
         ]
         return [
-            self._decode_graph(latent, target, count, i)
+            self._decode_graph(latent, target, count, i, generator)
             for i, (latent, (target, count)) in enumerate(zip(z, inputs))
         ]
 
@@ -389,6 +391,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         z: torch.Tensor,
         teacher_forcing_targets: torch.Tensor | None = None,
         atom_count: int | None = None,
+        *,
+        generator: torch.Generator | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         """Decode one graph from a floating latent vector.
 
@@ -399,7 +403,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         """
         self._validate_latent(z, (1,))
         target, count = self._validate_graph_inputs(z, teacher_forcing_targets, atom_count, "graph 0")
-        return self._decode_graph(z, target, count, 0)[:3]
+        return self._decode_graph(z, target, count, 0, generator)[:3]
 
     @staticmethod
     def _validate_latent(z, allowed_ranks):
@@ -449,7 +453,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             )
         return target.to(device=z.device, dtype=torch.bool), size
 
-    def _decode_graph(self, z, teacher_forcing_targets, N_max, graph_index):
+    def _decode_graph(self, z, teacher_forcing_targets, N_max, graph_index, generator):
         h0 = self.init_state(z)
         node_states = [h0]
         edge_index = []
@@ -487,7 +491,10 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                     eligible[candidate] = False
                     continue
 
-                accepted = torch.bernoulli(probs[candidate]) if target is None else target[candidate]
+                accepted = (
+                    torch.bernoulli(probs[candidate], generator=generator)
+                    if target is None else target[candidate]
+                )
                 if accepted:
                     parent_mask[candidate] = True
                     blocked |= ancestors[candidate]
@@ -542,19 +549,19 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
         return links, X_out, total_logprob, decision_count
 
-    def reconstruct_link_matrix(self, z, atom_count):
-        out = self.forward(z, atom_count=atom_count)
+    def reconstruct_link_matrix(self, z, atom_count, *, generator=None):
+        out = self.forward(z, atom_count=atom_count, generator=generator)
         if z.dim() == 1:
             L, _, _ = out
             return L
         else:
             return [L for (L, _, _) in out]
 
-    def reconstruct_node_features(self, z, atom_count):
+    def reconstruct_node_features(self, z, atom_count, *, generator=None):
         if self.node_feature_decoder is None:
             raise RuntimeError("Decoder not configured with node_feature_decoder.")
 
-        out = self.forward(z, atom_count=atom_count)
+        out = self.forward(z, atom_count=atom_count, generator=generator)
 
         if z.dim() == 1:
             L, X, _ = out
