@@ -40,6 +40,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             generated node. Inputs are:
                 - states of existing nodes,
                 - latent vector z.
+                - optional normalized child step t / (N - 1), where N is the
+                  known total size and t is the zero-based child index,
+                - optional learned scalar from the mean of existing node states.
             For t candidates the head returns a tensor of shape [t] or [t, 1].
 
         • decoder_init:
@@ -130,6 +133,14 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 "type": "object",
                 "description": "Keyword args for parent_logit_mlp_type."
             },
+            "parent_step_context": {
+                "type": "boolean",
+                "description": "Append t / (N - 1) after the state and latent inputs."
+            },
+            "parent_prefix_context": {
+                "type": "boolean",
+                "description": "Append a learned scalar from the mean of existing node states."
+            },
 
             "decoder_init_type": {
                 "description": "Optional initialization network mapping latent → decoder hidden state.",
@@ -189,6 +200,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         node_feature_decoder_args: Sequence[Any] | None = None,
         node_feature_decoder_kwargs: dict[str, Any] | None = None,
         log_level: int = logging.INFO,
+        *,
+        parent_step_context: bool = False,
+        parent_prefix_context: bool = False,
     ):
         """
         Initialize an autoregressive decoder.
@@ -206,6 +220,14 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             Positional args for parent logit MLP.
             parent_logit_mlp_kwargs: dict[str, Any] | None = None
             Keyword args for parent logit MLP.
+
+            parent_step_context: bool = False
+            Append one normalized child-step feature to the parent logit
+            head's inputs. The supplied head must accept this extra column.
+
+            parent_prefix_context: bool = False
+            Append one learned feature from the existing node states. The
+            supplied head must accept this extra column after any step feature.
             
             decoder_init_type: type | torch.nn.Module | None = None
             Optional class for initializing decoder state.
@@ -243,6 +265,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         object.__setattr__(self, "parent_logit_mlp_type", parent_logit_mlp_type)
         self.parent_logit_mlp_args = parent_logit_mlp_args
         self.parent_logit_mlp_kwargs = parent_logit_mlp_kwargs
+        if not isinstance(parent_step_context, bool):
+            raise TypeError("parent_step_context must be a bool.")
+        self.parent_step_context = parent_step_context
+        if not isinstance(parent_prefix_context, bool):
+            raise TypeError("parent_prefix_context must be a bool.")
 
         object.__setattr__(self, "decoder_init_type", decoder_init_type)
         self.decoder_init_args = decoder_init_args
@@ -295,6 +322,13 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 node_feature_decoder_kwargs,
             ) if node_feature_decoder_type is not None else None
         )
+        self.prefix_projection = None
+        if parent_prefix_context:
+            gru_weight = self.node_updater.gru.weight_ih
+            self.prefix_projection = torch.nn.Linear(
+                self.node_updater.hidden_dim, 1, bias=False,
+                device=gru_weight.device, dtype=gru_weight.dtype,
+            )
 
 
     def init_state(self, z: torch.Tensor) -> torch.Tensor:
@@ -464,7 +498,13 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
         for t in range(1, N_max):
             previous_states = torch.stack(node_states, dim=0)
-            parent_mlp_in = torch.cat([previous_states, z.expand(t, -1)], dim=1)
+            parent_inputs = [previous_states, z.expand(t, -1)]
+            if self.parent_step_context:
+                parent_inputs.append(z.new_full((t, 1), t / (N_max - 1)))
+            if self.prefix_projection is not None:
+                context = self.prefix_projection(previous_states.mean(dim=0)).tanh()
+                parent_inputs.append(context.expand(t, 1))
+            parent_mlp_in = torch.cat(parent_inputs, dim=1)
             logits = self.parent_logit_mlp(parent_mlp_in)
             if not isinstance(logits, torch.Tensor) or logits.shape not in ((t,), (t, 1)):
                 raise ValueError(
@@ -622,6 +662,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
             parent_logit_mlp_args=pl_args,
             parent_logit_mlp_kwargs=pl_kwargs,
+            parent_step_context=config.get("parent_step_context", False),
+            parent_prefix_context=config.get("parent_prefix_context", False),
 
             decoder_init_type=init_type,
             decoder_init_args=init_args,

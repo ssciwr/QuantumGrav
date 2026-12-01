@@ -1629,3 +1629,73 @@ def test_same_seed_replays_cover_samples_with_matching_scores():
             target = sampled.to_dense().bool()
             assert torch.equal(target, _reduce_closure(target))
             assert torch.isfinite(decoder.score(z, target).log_prob)
+
+
+def test_parent_step_context_changes_root_logit_without_looking_at_targets():
+    decoder = QG.models.AutoregressiveDecoder.from_config({
+        "gru_args": [2, 2],
+        "parent_logit_mlp_type": torch.nn.Linear,
+        "parent_logit_mlp_args": [5, 1],
+        "parent_step_context": True,
+    })
+    head = decoder.parent_logit_mlp
+    with torch.no_grad():
+        head.weight.copy_(torch.tensor([[0.5, 0.5, 0.5, 0.5, 2.0]]))
+        head.bias.zero_()
+
+    def trace(target):
+        steps = []
+        with torch.no_grad(), head.register_forward_hook(
+            lambda _module, args, output: steps.append((args[0], output))
+        ):
+            decoder.score(torch.zeros(2), target)
+        return steps
+
+    empty = torch.zeros((4, 4), dtype=torch.bool)
+    chain_suffix = empty.clone()
+    chain_suffix[0, 2] = chain_suffix[2, 3] = True
+    first, second = trace(empty), trace(chain_suffix)
+    inputs, logits = zip(*first)
+    torch.testing.assert_close(inputs[0][0, :-1], inputs[1][0, :-1])
+    torch.testing.assert_close(
+        torch.stack([logit[0, 0] for logit in logits]), torch.tensor([2 / 3, 4 / 3, 2.0]),
+    )
+    for (first_input, first_logits), (second_input, second_logits) in zip(first[:2], second[:2]):
+        torch.testing.assert_close(first_input, second_input)
+        torch.testing.assert_close(first_logits, second_logits)
+
+
+def test_parent_prefix_context_changes_after_the_first_accepted_link():
+    decoder = QG.models.AutoregressiveDecoder.from_config({
+        "gru_args": [2, 2],
+        "parent_logit_mlp_type": torch.nn.Linear,
+        "parent_logit_mlp_args": [6, 1],
+        "parent_step_context": True,
+        "parent_prefix_context": True,
+    })
+    head = decoder.parent_logit_mlp
+    with torch.no_grad():
+        head.weight.zero_()
+        head.weight[0, -1] = 1.0
+        head.bias.zero_()
+        decoder.prefix_projection.weight.fill_(1)
+        gru = decoder.node_updater.gru
+        for parameter in gru.parameters():
+            parameter.zero_()
+        gru.bias_ih[-2:].fill_(1)
+
+    def trace(target):
+        steps = []
+        with torch.no_grad(), head.register_forward_hook(
+            lambda _module, _args, output: steps.append(output)
+        ):
+            decoder.score(torch.zeros(2), target)
+        return steps
+
+    empty = _cover_target(4, [])
+    suffix = _cover_target(4, [(0, 2), (2, 3)])
+    empty_logits, suffix_logits = trace(empty), trace(suffix)
+    for lhs, rhs in zip(empty_logits[:2], suffix_logits[:2]):
+        torch.testing.assert_close(lhs, rhs)
+    assert empty_logits[2][0, 0] == 0
+    assert suffix_logits[2][0, 0] > 0

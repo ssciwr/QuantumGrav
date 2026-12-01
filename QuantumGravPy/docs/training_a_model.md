@@ -823,6 +823,22 @@ exact cover-set probabilities, even when architectures share tensor shapes.
 These checkpoints are model snapshots for evaluation and inference. They
 contain weights and constructor settings, with no training continuation state.
 
+For an experiment with size-conditioned decoder context, set
+`model.decoder.parent_step_context: true` and increase the parent scoring
+head's input width by one. In the example configuration, use
+`parent_logit_mlp_args: [9, 1]` with the linear scoring head. The appended
+feature is `t / (N - 1)` for zero-based child index `t` and known size `N`.
+At fixed size and latent, the decoder computes the logits from this
+feature and the existing candidate states before reading the current target
+column. A singleton has no parent decisions.
+
+Set `model.decoder.parent_prefix_context: true` to append a second optional
+feature. The decoder averages its existing node states and learns a scalar
+projection followed by `tanh`. It appends the scalar after any step feature,
+so a linear head with both features uses `parent_logit_mlp_args: [10, 1]`
+in the example configuration. The prefix updates only after the decoder has
+processed the current child's links.
+
 
 ### Variational causal-set autoencoder
 
