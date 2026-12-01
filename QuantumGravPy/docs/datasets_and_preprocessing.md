@@ -188,3 +188,59 @@ random_subset = torch.Subste(dataset, torch.randint(0, 99, 25))
 ```
 
 This can help with dataset splitting for, e.g., k-fold cross validation or other tasks where splitting a dataset into multiple groups are needed.
+
+## Causal-set reconstruction
+
+`ReconstructionDataset` reads local Zarr groups through the `QGDataset` reader
+hook. The writer must set these group attributes explicitly.
+
+| Attribute | Required value |
+| --- | --- |
+| `schema` | `qg-reconstruction-padded-v1` |
+| `matrix_orientation` | `source_row_destination_column` |
+
+The first axis of each array is the sample axis. A causal edge from past node
+`i` to future node `j` is stored at `matrix[sample, i, j]`. The reader uses
+this orientation for all samples, including edgeless ones.
+
+| Array | Shape and contents |
+| --- | --- |
+| `atomcount` | Integer `[samples]`, with each count between 1 and `Nmax`. This array defines the dataset length. |
+| `link_matrix` | Optional binary `[samples, Nmax, Nmax]` holding Hasse links. |
+| `adjacency_matrix` | Optional binary `[samples, Nmax, Nmax]` holding the strict transitive closure. Supply at least one matrix. When both are present they must encode the same order. |
+| Named node features | Optional numeric `[samples, Nmax]` or `[samples, Nmax, channels]`. All features use the same stored node order as the matrices. |
+
+For a sample with count `N`, write the matrices in the first `N` rows and
+columns and the node features in the first `N` rows. The reader trims the
+padding, retains isolated vertices, and topologically sorts the retained rows
+when necessary. PyG batches carry `sample_id` as the resolved store path and
+local sample index, plus `node_permutation` as the stored row number for each
+node in the new order. Feature columns follow the order in `node_features`.
+With no selected features, every node gets a single constant-one feature.
+
+```python
+from torch_geometric.loader import DataLoader
+from QuantumGrav import ReconstructionDataset, batch_to_link_targets
+
+dataset = ReconstructionDataset(
+    ["causal_sets.zarr"],
+    "run_data",
+    node_features=("max_pathlen_past", "max_pathlen_future"),
+    encoder_connectivity="adjacency",
+)
+batch = next(iter(DataLoader(dataset, batch_size=8)))
+targets = batch_to_link_targets(batch)
+```
+
+The example sends the transitive closure to the encoder as `edge_index`. Use
+`encoder_connectivity="links"` (the default) to send the covers instead. The
+teacher targets always come from `link_edge_index`. The conversion returns one
+dense Boolean `[N, N]` target per graph in batch order on the batch's device.
+
+This adapter reads raw samples on demand. It bypasses the classification cache
+at `output/processed` and reserves `output/processed-qg-reconstruction-padded-v1`
+to detect unexpected reconstruction caches. If that path exists, use a fresh
+output directory. The supported layout is exercised by a Python Zarr writer
+and PyG integration test. Producers that write only `adj` without node counts,
+or old HDF5 exports with transposed matrices, require conversion to the
+documented layout before use.

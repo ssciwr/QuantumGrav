@@ -25,6 +25,7 @@ from .utils import (
     get_at_path,
 )
 from .dataset_ondisk import QGDataset
+from .reconstruction_data import ReconstructionDataset, batch_to_link_targets
 from .gnn_model import GNNModel
 from .evaluate import (
     DefaultEvaluator,
@@ -49,6 +50,8 @@ __all__ = [
     "JuliaWorker",
     # datasets
     "QGDataset",
+    "ReconstructionDataset",
+    "batch_to_link_targets",
     # module registration
     "register_activation",
     "register_gnn_layer",
