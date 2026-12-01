@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 from torch.utils.data import Subset
+from torch_geometric.data import Batch
 from torch_geometric.loader import DataLoader
 import yaml
 import zarr
@@ -20,8 +21,12 @@ from QuantumGrav import (
     ReconstructionDataset,
     ReconstructionEvaluator,
     Trainer,
+    batch_to_link_targets,
+    create_reconstruction_split,
     get_loader,
+    replay_reconstruction_split,
 )
+from QuantumGrav.reconstruction_data import _closure_and_covers
 from QuantumGrav.models import AutoregressiveDecoder, CausalSetAutoencoder, NodeUpdateGRU
 from QuantumGrav.models.causal_set_autoencoder import (
     apply_autoencoder_reconstruction,
@@ -542,3 +547,85 @@ def test_public_vae_training_keeps_singleton_kl_and_nll_checkpoint(config, vae_m
         "cpu", estimate_negative_elbo, partial(apply_posterior_sample_score, generator=eval_generator)
     )
     assert all(torch.isfinite(loss) for loss in estimate.evaluate(model, val_loader))
+
+
+def test_reconstruction_manifest_subsets_preserve_evaluation_order(config, dataset):
+    for section in ("validation", "testing"):
+        config[section].pop("shuffle", None)
+        config[section].pop("drop_last", None)
+        config[section]["batch_size"] = 3
+    trainer = Trainer(config, train_graph_nll, apply_model=apply_autoencoder_score)
+    implicit = trainer.prepare_dataloaders(dataset, split=[0.6, 0.2, 0.2])
+    assert [len(loader.dataset) for loader in implicit] == [6, 2, 2]
+    manifest = create_reconstruction_split(dataset, seed=7, ratios=(0.6, 0.2, 0.2))
+    train, validation, test = replay_reconstruction_split(dataset, manifest)
+    _, val_loader, test_loader = trainer.prepare_dataloaders(
+        train_dataset=train, val_dataset=validation, test_dataset=test,
+    )
+    for name, loader in (("validation", val_loader), ("test", test_loader)):
+        for _ in range(2):
+            assert [i for batch in loader for i in batch.sample_id] == manifest["splits"][name]
+
+    for section in ("validation", "testing"):
+        trainer.config[section].update(shuffle=True, drop_last=True)
+    _, shuffled_validation, shuffled_test = trainer.prepare_dataloaders(
+        train_dataset=train, val_dataset=validation, test_dataset=test,
+    )
+    for loader in (shuffled_validation, shuffled_test):
+        assert isinstance(loader.sampler, torch.utils.data.RandomSampler)
+        assert loader.drop_last
+
+
+def test_two_linear_extensions_preserve_poset_and_condition_reconstruction_scores(config, tmp_path):
+    path = tmp_path / "extensions.zarr"
+    group = zarr.open_group(path, mode="w")
+    group.attrs.update(
+        schema="qg-reconstruction-padded-v1",
+        matrix_orientation="source_row_destination_column",
+    )
+    permutation = np.array([0, 2, 1, 3])
+    covers = np.zeros((4, 4), dtype=bool)
+    covers[0, 2] = covers[2, 3] = True
+    node_feature = np.array([2.0, 1.0, 4.0, 3.0])
+    group.create_array("atomcount", data=np.array([4, 4]))
+    group.create_array("link_matrix", data=np.stack((covers, covers[np.ix_(permutation, permutation)])))
+    group.create_array("feature", data=np.stack((node_feature, node_feature[permutation])))
+    dataset = ReconstructionDataset(
+        [path], tmp_path, node_features=("feature",), encoder_connectivity="adjacency",
+    )
+
+    first, second = dataset
+    batch = Batch.from_data_list([first, second])
+    targets = batch_to_link_targets(batch)
+    inverse = np.argsort(permutation)
+    assert first.node_permutation.tolist() == second.node_permutation.tolist() == list(range(4))
+    torch.testing.assert_close(first.x, second.x[inverse])
+    assert not torch.equal(*targets)
+    torch.testing.assert_close(targets[0], targets[1][np.ix_(inverse, inverse)])
+    reachability = [_closure_and_covers(target.numpy())[0] for target in targets]
+    np.testing.assert_array_equal(reachability[0], reachability[1][np.ix_(inverse, inverse)])
+    encoder_relabeled = np.zeros_like(covers)
+    encoder_relabeled[tuple(second.edge_index.numpy())] = True
+    np.testing.assert_array_equal(reachability[0], encoder_relabeled[np.ix_(inverse, inverse)])
+
+    torch.manual_seed(7)
+    model = CausalSetAutoencoder.from_config(config["model"]).eval()
+    evaluator = ReconstructionEvaluator("cpu", seed=7, rollouts_per_graph=3)
+    with torch.inference_mode():
+        score = model.score(batch)
+        latent = score.latent[0]
+        torch.testing.assert_close(latent[0], latent[1])
+    first_report, second_report = [
+        evaluator.evaluate(model, DataLoader(Subset(dataset, [i]), batch_size=1))
+        for i in range(2)
+    ]
+    manifest = create_reconstruction_split(dataset, seed=7, ratios=(0.5, 0.5, 0), iso_max_size=4)
+    isomorphism, = manifest["cross_fold_isomorphisms"]
+    assert set(isomorphism["sample_ids"]) == {first.sample_id, second.sample_id}
+    assert isomorphism["folds"] == ["train", "validation"]
+    for report in (first_report, second_report):
+        assert report["observed_prefix"]["conditioning"] == "input_linear_extension"
+        assert report["free_reconstruction"]["model"]["overall"]["ordered_exact_cover_match"]["count"] == 3
+    first_ordered_nll = first_report["observed_prefix"]["mean_graph_nll"]
+    second_ordered_nll = second_report["observed_prefix"]["mean_graph_nll"]
+    assert first_ordered_nll != pytest.approx(second_ordered_nll)

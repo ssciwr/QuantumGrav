@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import numpy as np
@@ -7,7 +8,12 @@ import zarr
 from torch_geometric.data import Batch, Data
 from torch_geometric.loader import DataLoader
 
-from QuantumGrav import ReconstructionDataset, batch_to_link_targets
+from QuantumGrav import (
+    ReconstructionDataset,
+    batch_to_link_targets,
+    create_reconstruction_split,
+    replay_reconstruction_split,
+)
 
 
 def write_store(tmp_path, filename="causal_sets.zarr"):
@@ -204,3 +210,93 @@ def test_rejects_cross_graph_links_and_obsolete_processed_samples(tmp_path):
     torch.save(obsolete, cache_path / "data_0.pt")
     with pytest.raises(ValueError, match="Use a fresh output directory"):
         ReconstructionDataset([path], tmp_path)
+
+
+def test_repeated_generator_evidence_and_grouped_replay(tmp_path):
+    a, _ = write_store(tmp_path, "run-a.zarr")
+    b, _ = write_store(tmp_path, "run-b.zarr")
+    c, third = write_store(tmp_path, "other.zarr")
+    third["atomcount"][0] = 4
+    dataset = ReconstructionDataset([a, b, c], tmp_path)
+    def sample_id(path, index):
+        return f"{path.resolve()}#{index}"
+
+    sources = {
+        sample_id(path, i): {"generator_family": "sprinkling", "run_id": f"run-{run}", "rng_seed": 7}
+        for run, path in enumerate((a, b))
+        for i in range(4)
+    }
+    # The repeated stores model two generator calls that restart the same stream.
+    # A linked parent extends the group transitively across run and file boundaries.
+    sources[sample_id(a, 0)]["parent_id"] = "source-parent"
+    sources[sample_id(c, 0)] = {"generator_family": "variant", "parent_id": "source-parent"}
+    sources[sample_id(c, 2)] = {"generator_family": "independent"}
+
+    manifest = create_reconstruction_split(
+        dataset, seed=5, ratios=(0.5, 0.25, 0.25), source_by_id=sources,
+    )
+    ids = manifest["splits"]
+    assert set(sources).difference({sample_id(c, 2)}) <= set(ids["train"])
+    assert manifest["repeated_store_sequences"] == [[str(a), str(b)]]
+    singleton = next(
+        entry for entry in manifest["exact_ordered_cover_repeats"].values()
+        if sample_id(c, 2) in entry["sample_ids"]
+    )
+    assert "train" in singleton["folds"] and len(singleton["folds"]) == 2
+    assert len(singleton["declared_groups"]) == 2
+    assert manifest["coverage"]["train"]["by_generator_family"] == {"sprinkling": 8, "variant": 1}
+    assert manifest["coverage"]["train"]["by_atom_count"] == {"1": 2, "3": 2, "4": 3, "5": 2}
+    assert sum(entry["sample_count"] for entry in manifest["coverage"].values()) == 12
+
+    reordered = ReconstructionDataset([c, b, a], tmp_path)
+    replayed = replay_reconstruction_split(reordered, json.loads(json.dumps(manifest)))
+    assert [[sample.sample_id for sample in subset] for subset in replayed] == list(ids.values())
+    assert create_reconstruction_split(
+        reordered, seed=5, ratios=(0.5, 0.25, 0.25), source_by_id=sources,
+    ) == manifest
+
+    ids["train"].remove(sample_id(a, 0))
+    ids["test"].append(sample_id(a, 0))
+    with pytest.raises(ValueError, match="source group crosses"):
+        replay_reconstruction_split(dataset, manifest)
+
+
+def test_declared_repeat_groups_and_changed_graph(tmp_path):
+    path, group = write_store(tmp_path)
+    dataset = ReconstructionDataset([path], tmp_path)
+    first, second = [dataset[i].sample_id for i in range(2)]
+    sources = {i: {"repeat_group": "repeated-content"} for i in (first, second)}
+    manifest = create_reconstruction_split(dataset, seed=7, source_by_id=sources)
+    assert any({first, second} <= set(ids) for ids in manifest["splits"].values())
+    group["atomcount"][3] = 6
+    with pytest.raises(ValueError, match="split content changed"):
+        replay_reconstruction_split(dataset, manifest)
+    with pytest.raises(ValueError, match="Fewer source groups"):
+        create_reconstruction_split(dataset, seed=7, source_by_id={
+            sample.sample_id: {"run_id": "only-run"} for sample in dataset
+        })
+
+
+def test_replay_validates_consumed_encoder_inputs(tmp_path):
+    path, group = write_store(tmp_path)
+    dataset = ReconstructionDataset(
+        [path], tmp_path, node_features=("node_label",), float_type=torch.bfloat16,
+    )
+    manifest = create_reconstruction_split(dataset, seed=7)
+    replay_reconstruction_split(dataset, manifest)
+
+    adjacency_dataset = ReconstructionDataset(
+        [path], tmp_path, node_features=("node_label",), float_type=torch.bfloat16,
+        encoder_connectivity="adjacency",
+    )
+    with pytest.raises(ValueError, match="split content changed"):
+        replay_reconstruction_split(adjacency_dataset, manifest)
+
+    group["node_label"][0, 0] = 100
+    with pytest.raises(ValueError, match="split content changed"):
+        replay_reconstruction_split(dataset, manifest)
+    new_manifest = create_reconstruction_split(dataset, seed=7)
+    sample_id = dataset[0].sample_id
+    before, after = manifest["samples"][sample_id], new_manifest["samples"][sample_id]
+    assert before["ordered_cover_sha256"] == after["ordered_cover_sha256"]
+    assert before["encoder_input_sha256"] != after["encoder_input_sha256"]

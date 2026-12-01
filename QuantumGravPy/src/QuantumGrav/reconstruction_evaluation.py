@@ -339,6 +339,7 @@ class ReconstructionEvaluator:
         total_nll = fsum(nlls)
         total_decisions = sum(counts)
         observed = {
+            "conditioning": "input_linear_extension",
             "latent_mode": latent_mode,
             "total_nll": total_nll,
             "mean_graph_nll": total_nll / len(nlls) if nlls else None,

@@ -634,9 +634,13 @@ The [causal-set autoencoder configuration](causal_set_autoencoder.yaml) uses
 one GraphSAGE encoder block, graph mean pooling, and an autoregressive decoder.
 It takes padded reconstruction Zarr stores through `ReconstructionDataset`.
 The example uses a single constant input feature per node, the dataset default.
-Use disjoint samples for training and held-out evaluation.
+Keep related samples together when creating held-out reconstruction splits. The
+example reads source declarations from a JSON object keyed by sample ID.
 
 ```python
+import json
+from pathlib import Path
+
 import yaml
 from QuantumGrav import (
     DefaultValidator,
@@ -644,7 +648,9 @@ from QuantumGrav import (
     ReconstructionDataset,
     ReconstructionEvaluator,
     Trainer,
+    create_reconstruction_split,
     get_loader,
+    replay_reconstruction_split,
 )
 from QuantumGrav.models import CausalSetAutoencoder
 from QuantumGrav.models.causal_set_autoencoder import (
@@ -664,7 +670,14 @@ trainer = Trainer(
     apply_model=apply_autoencoder_score,
     validator=validator,
 )
-train_loader, val_loader, test_loader = trainer.prepare_dataloaders(dataset)
+manifest_path = trainer.data_path / "reconstruction_split.json"
+source_by_id = json.loads(Path("reconstruction_sources.json").read_text())
+manifest = create_reconstruction_split(dataset, seed=7, source_by_id=source_by_id)
+manifest_path.write_text(json.dumps(manifest, indent=2))
+train, validation, test = replay_reconstruction_split(dataset, manifest)
+train_loader, val_loader, test_loader = trainer.prepare_dataloaders(
+    train_dataset=train, val_dataset=validation, test_dataset=test,
+)
 trainer.run_training(train_loader, val_loader)
 
 selection = yaml.safe_load(trainer.selection_path.read_text())
@@ -673,6 +686,47 @@ density = DensityBaseline.fit(train_loader)
 evaluator = ReconstructionEvaluator("cpu", seed=7, rollouts_per_graph=3)
 benchmark = evaluator.evaluate(selected, test_loader, density=density)
 ```
+
+The manifest stores ordered sample IDs for each fold, the RNG seed and split
+ratios, and each graph's size, source file, stored sample index, source metadata
+and fingerprints for the ordered covers and encoder inputs. Reload it with `json.loads(manifest_path.read_text())`
+and call `replay_reconstruction_split` again, including when input stores are
+listed in a different order. Schema-v1 IDs are absolute store paths followed by
+`#<stored sample index>`, so keep these paths and row assignments stable. The
+trainer follows manifest order and includes the last partial batch by default.
+Explicit `shuffle` and `drop_last` settings take precedence. Passing the full
+dataset directly to the trainer still uses an independent-sample random split.
+Fit any data-dependent preprocessing on the training subset.
+
+Source entries may include `generator_family`, `run_id` (unique within family),
+`rng_seed`, `rng_stream`, `source_group`, `parent_id` and `repeat_group`. Common
+run IDs within family, matching RNG seed and stream within family, and common
+values within any one of the last three fields all link samples. Use the same
+source group across run variants that share an underlying source. Partial
+declarations act transitively. For independent samples, a source entry can
+contain just a family, or be omitted when the family is unknown. All rows from a
+declared source group move together, so achieved ratios can differ from targets.
+Review size and family coverage in every fold before fitting.
+
+Exact ordered cover hashes expose graph repeats even when they have separate
+IDs. Independent sources can produce the same singleton or chain, so hash
+matches alone leave those samples eligible for different folds. The manifest also
+flags complete repeated sequences of ordered covers across stores, as can happen
+when a writer restarts its generator RNG each batch. Investigate such repeats
+and declare a shared RNG stream or repeat group before splitting again. The hash uses ordered covers alone. Set `iso_max_size=4` to additionally report
+cross-fold directed isomorphisms among graphs of up to four atoms with
+different ordered hashes.
+The synthetic replay test exercises repeated sequences. Verification with the
+Julia fixture is covered by the Julia integration work.
+
+The adapter breaks topological ties by stored row index. Its likelihood and
+free-reconstruction metrics are conditioned on that ordering. For a poset
+with multiple linear extensions, permute both edge endpoints and every
+node-aligned attribute together, and undo the permutation before comparing
+reachability in the original labels. The controlled two-extension test
+compares latent vectors and observed-prefix NLL with both representations.
+Unlabelled likelihood requires summing probabilities over distinct ordered
+representations of the poset.
 
 `model.score(batch)` returns `AutoencoderScore(latent, graphs)` in loader
 order. `latent` is the tuple `(z, mu, logvar)`. Each graph score contains the
@@ -689,7 +743,7 @@ and graph sizes. Each reconstruction returns sparse cover links and optional
 node features in the decoder's topological index order.
 
 
-The benchmark reports total observed-prefix NLL per graph and per eligible
+The benchmark reports input-linear-extension-conditioned NLL per graph and per eligible
 decision, with graph and decision counts, zero-decision counts and the latent
 policy. The default uses the model's configured policy. Set
 `latent_mode="posterior_mean"` for a deterministic VAE diagnostic or
@@ -803,7 +857,10 @@ trainer = Trainer(
     apply_model=apply_posterior_sample_score,
     validator=DefaultValidator("cpu", evaluate_graph_nll, apply_posterior_mean_score),
 )
-train_loader, val_loader, test_loader = trainer.prepare_dataloaders(dataset)
+# Reuse train, validation and test subsets from the saved reconstruction split.
+train_loader, val_loader, test_loader = trainer.prepare_dataloaders(
+    train_dataset=train, val_dataset=validation, test_dataset=test,
+)
 trainer.run_training(train_loader, val_loader)
 
 eval_rng = torch.Generator(device="cpu").manual_seed(307)

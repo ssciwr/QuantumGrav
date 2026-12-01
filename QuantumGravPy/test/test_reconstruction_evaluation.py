@@ -44,6 +44,7 @@ def test_observed_score_cannot_pass_as_free_reconstruction(model_config):
 
     score = result["observed_prefix"]
     assert score == {
+        "conditioning": "input_linear_extension",
         "latent_mode": "deterministic",
         "total_nll": 7000,
         "mean_graph_nll": 1750,

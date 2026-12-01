@@ -12,6 +12,7 @@ from torch_geometric.data import Batch, Data
 from .dataset_ondisk import QGDataset
 
 RECONSTRUCTION_SCHEMA = "qg-reconstruction-padded-v1"
+RECONSTRUCTION_ORDERING = "topological-stored-row-tiebreak"
 MATRIX_ORIENTATION = "source_row_destination_column"
 _MATRIX_NAMES = ("link_matrix", "adjacency_matrix")
 

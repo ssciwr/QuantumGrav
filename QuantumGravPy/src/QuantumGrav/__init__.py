@@ -26,6 +26,7 @@ from .utils import (
 )
 from .dataset_ondisk import QGDataset
 from .reconstruction_data import ReconstructionDataset, batch_to_link_targets
+from .reconstruction_splits import create_reconstruction_split, replay_reconstruction_split
 from .gnn_model import GNNModel
 from .evaluate import (
     DefaultEvaluator,
@@ -53,6 +54,8 @@ __all__ = [
     "QGDataset",
     "ReconstructionDataset",
     "batch_to_link_targets",
+    "create_reconstruction_split",
+    "replay_reconstruction_split",
     # module registration
     "register_activation",
     "register_gnn_layer",

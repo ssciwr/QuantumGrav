@@ -12,7 +12,9 @@ from datetime import datetime
 from .config_utils import dump_run_config, write_run_config
 from .evaluate import DefaultValidator, DefaultTester
 from .models.causal_set_autoencoder import CausalSetAutoencoder, evaluate_graph_nll
-from .reconstruction_data import MATRIX_ORIENTATION, RECONSTRUCTION_SCHEMA, ReconstructionDataset
+from .reconstruction_data import (
+    MATRIX_ORIENTATION, RECONSTRUCTION_ORDERING, RECONSTRUCTION_SCHEMA, ReconstructionDataset,
+)
 from . import gnn_model
 
 import torch
@@ -153,7 +155,7 @@ class Trainer:
                     "dataset_class": ReconstructionDataset,
                     "schema": RECONSTRUCTION_SCHEMA,
                     "matrix_orientation": MATRIX_ORIENTATION,
-                    "ordering": "topological-stored-row-tiebreak",
+                    "ordering": RECONSTRUCTION_ORDERING,
                     "target": "cover-links",
                     "node_features": list(dataset.node_features),
                     "encoder_connectivity": dataset.encoder_connectivity,
@@ -310,7 +312,7 @@ class Trainer:
             pin_memory=self.config["validation"].get("pin_memory", True),
             drop_last=self.config["validation"].get("drop_last", False),
             prefetch_factor=self.config["validation"].get("prefetch_factor", None),
-            shuffle=self.config["validation"].get("shuffle", True),
+            shuffle=self.config["validation"].get("shuffle", not self.is_reconstruction_run),
         )
 
         test_loader = DataLoader(
@@ -320,7 +322,7 @@ class Trainer:
             pin_memory=self.config["testing"].get("pin_memory", True),
             drop_last=self.config["testing"].get("drop_last", False),
             prefetch_factor=self.config["testing"].get("prefetch_factor", None),
-            shuffle=self.config["testing"].get("shuffle", True),
+            shuffle=self.config["testing"].get("shuffle", not self.is_reconstruction_run),
         )
 
         if dataset is not None:
