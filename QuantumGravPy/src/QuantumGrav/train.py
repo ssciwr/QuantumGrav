@@ -24,7 +24,7 @@ class Trainer:
         self,
         config: dict[str, Any],
         # training and evaluation functions
-        criterion: Callable[[Any, Data, Any], torch.Tensor],
+        criterion: Callable[[Any, Data, Any], torch.Tensor | None],
         apply_model: Callable | None = None,
         # training evaluation and reporting
         early_stopping: Callable[[Collection[Any] | torch.Tensor], bool] | None = None,
@@ -35,7 +35,7 @@ class Trainer:
 
         Args:
             config (dict[str, Any]): The configuration dictionary.
-            criterion (Callable): The loss function to use.
+            criterion (Callable): The loss function to use. Return None to skip an optimizer step.
             apply_model (Callable | None, optional): A function to apply the model. Defaults to None.
             early_stopping (Callable[[Collection[Any]], bool] | None, optional): A function for early stopping. Defaults to None.
             validator (DefaultValidator | None, optional): A validator for model evaluation. Defaults to None.
@@ -107,8 +107,9 @@ class Trainer:
         """
         if self.model is not None:
             return self.model
-        # try:
-        model = gnn_model.GNNModel.from_config(self.config["model"])
+        model_config = self.config["model"].copy()
+        model_class = model_config.pop("model_class", gnn_model.GNNModel)
+        model = model_class.from_config(model_config)
         model = model.to(self.device)
         self.model = model
         self.logger.info("Model initialized to device: {}".format(self.device))
@@ -243,7 +244,7 @@ class Trainer:
         self,
         model: torch.nn.Module,
         data: Data,
-    ) -> torch.Tensor | Collection[torch.Tensor]:
+    ) -> Any:
         """Evaluate a single batch of data using the model.
 
         Args:
@@ -251,7 +252,7 @@ class Trainer:
             data (Data): The input data for the model.
 
         Returns:
-            torch.Tensor | Collection[torch.Tensor]: The output of the model.
+            Any: The output of the model.
         """
         self.logger.debug(f"  Evaluating batch on device: {self.device}")
         if self.apply_model:
@@ -291,7 +292,7 @@ class Trainer:
 
         losses = torch.zeros(len(train_loader), dtype=torch.float32, device=self.device)
         self.logger.info(f"  Starting training epoch {self.epoch}")
-        # training run
+        skipped_batches = 0
         for i, batch in enumerate(
             tqdm.tqdm(train_loader, desc=f"Training Epoch {self.epoch}")
         ):
@@ -304,13 +305,19 @@ class Trainer:
             self.logger.debug("    Computing loss")
             loss = self.criterion(outputs, data, self)
 
+            if loss is None:
+                skipped_batches += 1
+                continue
+
             self.logger.debug(f"    Backpropagating loss: {loss.item()}")
             loss.backward()
 
             optimizer.step()
 
-            losses[i] = loss
+            losses[i] = loss.detach()
 
+        if skipped_batches:
+            self.logger.info("Skipped optimizer updates for %d batches.", skipped_batches)
         return losses
 
     def _check_model_status(self, eval_data: list[Any] | torch.Tensor) -> bool:
@@ -382,7 +389,10 @@ class Trainer:
 
             # collect mean and std for each epoch
             total_training_data[epoch, :] = torch.Tensor(
-                [epoch_data.mean(dim=0).item(), epoch_data.std(dim=0).item()]
+                [
+                    epoch_data.mean().item(),
+                    epoch_data.std(unbiased=epoch_data.numel() > 1).item(),
+                ]
             )
 
             self.logger.info(

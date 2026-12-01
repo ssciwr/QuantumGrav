@@ -1,0 +1,38 @@
+model:
+  name: causal_set_autoencoder
+  model_class: !pyobject QuantumGrav.models.CausalSetAutoencoder
+  encoder:
+    in_dim: 1
+    out_dim: 4
+    dropout: 0.0
+    with_skip: false
+    gnn_layer_type: !pyobject torch_geometric.nn.SAGEConv
+    normalizer_type: !pyobject torch.nn.Identity
+    activation_type: !pyobject torch.nn.Tanh
+  latent:
+    pooling_layers:
+      - [!pyobject torch_geometric.nn.global_mean_pool, null, null]
+    aggregate_pooling_type: !pyobject QuantumGrav.utils.cat1
+    bottleneck_type: !pyobject torch.nn.Linear
+    bottleneck_args: [4, 4]
+  decoder:
+    gru_args: [4, 4]
+    parent_logit_mlp_type: !pyobject torch.nn.Linear
+    parent_logit_mlp_args: [8, 1]
+training:
+  device: cpu
+  seed: 7
+  path: runs
+  batch_size: 2
+  shuffle: false
+  pin_memory: false
+  learning_rate: 0.035
+  num_epochs: 24
+validation:
+  batch_size: 2
+  shuffle: false
+  pin_memory: false
+testing:
+  batch_size: 2
+  shuffle: false
+  pin_memory: false

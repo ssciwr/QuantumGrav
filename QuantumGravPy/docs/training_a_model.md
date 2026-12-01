@@ -627,3 +627,66 @@ if __name__ == "__main__":
     with open(path_to_data / "test_data.pkl", "wb") as f:
         pickle.dump(test_data, f)
 ```
+
+## Train a causal-set autoencoder
+
+The [causal-set autoencoder configuration](causal_set_autoencoder.yaml) uses
+one GraphSAGE encoder block, graph mean pooling, and an autoregressive decoder.
+It takes padded reconstruction Zarr stores through `ReconstructionDataset`.
+The example uses a single constant input feature per node, the dataset default.
+Use disjoint samples for training and held-out evaluation.
+
+```python
+import yaml
+from QuantumGrav import (
+    DefaultEvaluator,
+    DefaultValidator,
+    ReconstructionDataset,
+    Trainer,
+    get_loader,
+)
+from QuantumGrav.models.causal_set_autoencoder import (
+    apply_autoencoder_reconstruction,
+    apply_autoencoder_score,
+    evaluate_graph_nll,
+    train_graph_nll,
+)
+
+with open("docs/causal_set_autoencoder.yaml") as stream:
+    config = yaml.load(stream, Loader=get_loader())
+
+dataset = ReconstructionDataset(["causal_sets.zarr"], "reconstruction_data")
+validator = DefaultValidator("cpu", evaluate_graph_nll, apply_autoencoder_score)
+trainer = Trainer(
+    config,
+    train_graph_nll,
+    apply_model=apply_autoencoder_score,
+    validator=validator,
+)
+train_loader, val_loader, test_loader = trainer.prepare_dataloaders(dataset)
+trainer.run_training(train_loader, val_loader)
+
+def collect_reconstructions(samples, batch):
+    return samples
+
+free_evaluator = DefaultEvaluator(
+    "cpu", collect_reconstructions, apply_autoencoder_reconstruction
+)
+rollouts = free_evaluator.evaluate(trainer.model, test_loader)
+```
+
+`model.score(batch)` returns `AutoencoderScore(latent, graphs)` in loader
+order. `latent` is the tuple `(z, mu, logvar)`. Each graph score contains the
+total link log probability, the count of eligible parent decisions, the
+teacher-forced links, and optional feature predictions. The deterministic
+objective averages per-graph total negative log likelihood and requires a
+latent without variational heads. A singleton
+contributes zero. The CPU trainer reports graphs with zero decisions and
+skips optimizer updates for batches consisting entirely of singletons.
+
+`model.reconstruct(x, edge_index, batch=assignment, atom_count=counts)`
+samples in evaluation mode using PyTorch's RNG and takes only encoder inputs
+and graph sizes. Each reconstruction returns sparse cover links and optional
+node features in the decoder's topological index order. Final training output
+includes a model weights file. The held-out evaluator example works directly
+with the trained model.
