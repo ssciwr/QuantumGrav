@@ -639,14 +639,15 @@ Use disjoint samples for training and held-out evaluation.
 ```python
 import yaml
 from QuantumGrav import (
-    DefaultEvaluator,
     DefaultValidator,
+    DensityBaseline,
     ReconstructionDataset,
+    ReconstructionEvaluator,
     Trainer,
     get_loader,
 )
+from QuantumGrav.models import CausalSetAutoencoder
 from QuantumGrav.models.causal_set_autoencoder import (
-    apply_autoencoder_reconstruction,
     apply_autoencoder_score,
     evaluate_graph_nll,
     train_graph_nll,
@@ -666,13 +667,11 @@ trainer = Trainer(
 train_loader, val_loader, test_loader = trainer.prepare_dataloaders(dataset)
 trainer.run_training(train_loader, val_loader)
 
-def collect_reconstructions(samples, batch):
-    return samples
-
-free_evaluator = DefaultEvaluator(
-    "cpu", collect_reconstructions, apply_autoencoder_reconstruction
-)
-rollouts = free_evaluator.evaluate(trainer.model, test_loader)
+selection = yaml.safe_load(trainer.selection_path.read_text())
+selected = CausalSetAutoencoder.load(trainer.data_path / selection["checkpoint"], device="cpu")
+density = DensityBaseline.fit(train_loader)
+evaluator = ReconstructionEvaluator("cpu", seed=7, rollouts_per_graph=3)
+benchmark = evaluator.evaluate(selected, test_loader, density=density)
 ```
 
 `model.score(batch)` returns `AutoencoderScore(latent, graphs)` in loader
@@ -688,6 +687,37 @@ skips optimizer updates for batches consisting entirely of singletons.
 samples in evaluation mode using PyTorch's RNG and takes only encoder inputs
 and graph sizes. Each reconstruction returns sparse cover links and optional
 node features in the decoder's topological index order.
+
+
+The benchmark reports total observed-prefix NLL per graph and per eligible
+decision, with graph and decision counts, zero-decision counts and the latent
+policy. The default uses the model's configured policy. Set
+`latent_mode="posterior_mean"` for a deterministic VAE diagnostic or
+`latent_mode="posterior_sample"` for one posterior draw per graph. The VAE
+report also includes mean KL per dimension and variance of the posterior means.
+
+Free reconstruction compares the selected model, empty covers and its decoder
+with zero latents on the same held-out graphs and requested sizes. The optional
+density baseline fits a constant eligible-parent acceptance probability at each
+training size, with a half-count added to each outcome and the pooled training
+fit for unseen sizes. It uses the same exact cover sampler. The seed fixes the
+draws for a fixed loader order and device regardless of batch partition. Each
+graph gets three draws by default, with per-rollout means and population
+standard deviations, plus pooled cover and reachability precision, recall and
+F1. All three are one when both sets are empty and zero when exactly one set is
+empty. Exact cover match respects the supplied order. Directed isomorphism
+allows relabeling and runs up to seven atoms by default.
+
+For a VAE, run
+`evaluator.evaluate_prior(selected, test_loader, latent_width=4, density=density)`
+with the actual posterior width. Each seed (7, 17 and 29 by default) generates
+one graph per held-out graph at its atom count. The per-size comparison
+reports pooled and per-seed summaries, across-seed variation of scalar means,
+and histograms. Height counts atoms along a longest chain. The ordering
+fraction uses all unordered pairs as its denominator and skips singletons.
+In- and out-degree histograms count atoms by directed cover degree. Interval
+abundance counts comparable endpoint pairs by the number of atoms strictly
+between their endpoints and reports the frequency of each count across graphs.
 
 The trainer saves each autoencoder snapshot as one `.pt` file containing a
 tensor-only state dictionary and versioned YAML constructor settings.

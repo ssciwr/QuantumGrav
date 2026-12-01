@@ -13,7 +13,15 @@ from torch_geometric.loader import DataLoader
 import yaml
 import zarr
 
-from QuantumGrav import DefaultEvaluator, DefaultValidator, ReconstructionDataset, Trainer, get_loader
+from QuantumGrav import (
+    DefaultEvaluator,
+    DefaultValidator,
+    DensityBaseline,
+    ReconstructionDataset,
+    ReconstructionEvaluator,
+    Trainer,
+    get_loader,
+)
 from QuantumGrav.models import AutoregressiveDecoder, CausalSetAutoencoder, NodeUpdateGRU
 from QuantumGrav.models.causal_set_autoencoder import (
     apply_autoencoder_reconstruction,
@@ -92,6 +100,17 @@ def test_train_evaluate_and_reconstruct_from_zarr(config, dataset, caplog):
         assert parameter.grad is not None
         assert torch.isfinite(parameter.grad).all()
         assert torch.count_nonzero(parameter.grad) > 0
+
+    selection = yaml.safe_load(trainer.selection_path.read_text())
+    selected = CausalSetAutoencoder.load(trainer.data_path / selection["checkpoint"], device="cpu")
+    evaluator = ReconstructionEvaluator("cpu", seed=7, rollouts_per_graph=3)
+    validation_score = evaluator.evaluate(selected, val_loader)["observed_prefix"]
+    assert validation_score["mean_graph_nll"] == pytest.approx(trainer.best_score)
+    benchmark = evaluator.evaluate(selected, test_loader, density=DensityBaseline.fit(train_loader))
+    assert benchmark["observed_prefix"]["graph_count"] == 2
+    for report in benchmark["free_reconstruction"].values():
+        assert report["overall"]["rollout_count"] == 6
+        assert set(report["by_size"]) == {1, 4}
 
     score_evaluator = DefaultEvaluator("cpu", lambda score, _: score, apply_autoencoder_score)
     score, = score_evaluator.evaluate(model, val_loader)

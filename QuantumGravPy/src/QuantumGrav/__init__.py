@@ -42,6 +42,7 @@ from .early_stopping import DefaultEarlyStopping
 from .load_zarr import zarr_group_to_dict, zarr_file_to_dict
 
 from . import models
+from .reconstruction_evaluation import DensityBaseline, ReconstructionEvaluator
 
 __all__ = [
     # models subpackage
@@ -86,6 +87,8 @@ __all__ = [
     "cleanup_ddp",
     # evaluation
     "DefaultEvaluator",
+    "DensityBaseline",
+    "ReconstructionEvaluator",
     "DefaultValidator",
     "DefaultTester",
     "DefaultEarlyStopping",
