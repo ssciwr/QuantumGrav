@@ -48,14 +48,17 @@ def config(tmp_path):
 
 
 @pytest.fixture
-def dataset(tmp_path):
+def dataset(tmp_path, request):
     path = tmp_path / "covers.zarr"
     group = zarr.open_group(path, mode="w")
     group.attrs.update(
         schema="qg-reconstruction-padded-v1",
         matrix_orientation="source_row_destination_column",
     )
-    counts = np.array([1, 1, 3, 4, 1, 3, 1, 5, 1, 4], dtype=np.int32)
+    sizes = [1, 1, 3, 4, 1, 3, 1, 5, 1, 4]
+    if getattr(request, "param", False):
+        sizes.append(2)  # Edgeless graph with a decision but no GRU updates.
+    counts = np.array(sizes, dtype=np.int32)
     links = np.zeros((len(counts), 5, 5), dtype=np.float32)
     links[2, [0, 1], [1, 2]] = 1
     links[3, [0, 1, 2], [1, 2, 3]] = 1
@@ -742,3 +745,77 @@ def test_supervised_columns_round_trip_in_run_config(config, dataset):
         replay = ReconstructionDataset([path], path.parent, supervised_features=reloaded)
         assert replay[0].feature_target.tolist() == [[9, 2]]
         assert replay[0].feature_mask.tolist() == [[True, True]]
+
+
+
+def test_plain_early_stopping_uses_automatic_checkpoint_selection(config, dataset):
+    config["training"]["num_epochs"] = 2
+    trainer = Trainer(
+        config, train_graph_nll, apply_autoencoder_score,
+        early_stopping=lambda data: len(data) == 1,
+        validator=DefaultValidator("cpu", evaluate_graph_nll, apply_autoencoder_score),
+    )
+    trainer.run_training(
+        DataLoader(Subset(dataset, [2, 3]), batch_size=2),
+        DataLoader(Subset(dataset, [4, 5, 6]), batch_size=2),
+    )
+    assert trainer.epoch == trainer.best_epoch == 0
+    assert trainer.best_score == pytest.approx(trainer.validator.data[0][0])
+    selection = yaml.safe_load(trainer.selection_path.read_text())
+    assert selection == {"checkpoint": "model_checkpoints/model__0_current_best.pt"}
+    selected = CausalSetAutoencoder.load(trainer.data_path / selection["checkpoint"])
+    torch.testing.assert_close(selected.state_dict(), trainer.model.state_dict())
+
+
+@pytest.mark.parametrize("dataset", [True], indirect=True)
+@pytest.mark.parametrize("backend", ["gloo", "nccl"])
+def test_distributed_reconstruction_matches_global_batch_and_validation(config, dataset, tmp_path, backend, monkeypatch):
+    if backend == "gloo":
+        if not torch.distributed.is_gloo_available():
+            pytest.skip("PyTorch has no Gloo backend.")
+        if sys.platform == "darwin" and "GLOO_SOCKET_IFNAME" not in os.environ:
+            # Both workers are local. Avoid hostname/interface discovery on macOS.
+            monkeypatch.setenv("GLOO_SOCKET_IFNAME", "lo0")
+    if backend == "nccl" and (not torch.distributed.is_nccl_available() or torch.cuda.device_count() < 2):
+        pytest.skip("This test needs two CUDA devices and NCCL.")
+    config["training"]["num_epochs"] = 2
+    config["parallel"] = {"world_size": 2}
+    if backend == "nccl":
+        config["training"]["device"] = "cuda:0"
+    example = tmp_path / "covers.zarr"
+    training_batches = [[0, 1], [1, 2, 3], [4, 10, 5]]
+    validation_indices = [2, 1, 3, 5, 0]
+    reference = Trainer(
+        config, train_graph_nll, apply_autoencoder_score,
+        validator=DefaultValidator(config["training"]["device"], evaluate_graph_nll, apply_autoencoder_score),
+    )
+    reference.run_training(
+        DataLoader(dataset, batch_sampler=training_batches),
+        DataLoader(Subset(dataset, validation_indices), batch_size=2),
+    )
+    monkeypatch.syspath_prepend(str(Path(__file__).parent))
+    from _distributed_reconstruction_worker import _run_distributed_reconstruction
+
+    torch.multiprocessing.spawn(
+        _run_distributed_reconstruction,
+        args=(backend, config, example, tmp_path / "process-group", tmp_path),
+        nprocs=2,
+    )
+
+    rank0 = torch.load(tmp_path / "rank-0.pt", weights_only=True)
+    rank1 = torch.load(tmp_path / "rank-1.pt", weights_only=True)
+    torch.testing.assert_close(rank0[:-1], rank1[:-1])
+    assert rank0[-1] == rank1[-1]
+    history, metrics, steps, best_score, best_epoch, run_path = rank0
+    assert all(losses[0].item() == 0 for losses in history)
+    assert steps == [0, 0, 1, 1]
+    torch.testing.assert_close(torch.tensor(metrics), torch.tensor(reference.validator.data))
+    assert best_score == pytest.approx(reference.best_score)
+    assert best_epoch == reference.best_epoch
+    run_path = Path(run_path)
+    selection = yaml.safe_load((run_path / "selected_checkpoint.yaml").read_text())
+    assert selection["checkpoint"] == f"model_checkpoints/model__{best_epoch}_current_best.pt"
+    for filename in (selection["checkpoint"], "final_model_epoch=2.pt"):
+        distributed = CausalSetAutoencoder.load(run_path / filename, device="cpu")
+        single_process = CausalSetAutoencoder.load(reference.data_path / filename, device="cpu")
+        torch.testing.assert_close(distributed.state_dict(), single_process.state_dict())

@@ -3,15 +3,18 @@ from collections.abc import Collection
 
 import numpy as np
 import os
+from pathlib import Path
 
 from .evaluate import DefaultValidator, DefaultTester
-from . import gnn_model
+from .models.causal_set_autoencoder import (
+    CausalSetAutoencoder, apply_autoencoder_score,
+)
 from . import train
 
 import torch
 import torch.distributed as dist
 from torch.nn.parallel import DistributedDataParallel as DDP
-from torch_geometric.data import Dataset
+from torch.utils.data import Dataset
 from torch_geometric.loader import DataLoader
 import optuna
 
@@ -51,6 +54,25 @@ def cleanup_ddp() -> None:
         os.environ.pop("MASTER_PORT", None)
 
 
+class _ReconstructionLoss(torch.nn.Module):
+    """Expose only the loss to DDP's unused-parameter traversal."""
+
+    def __init__(self, model, trainer):
+        super().__init__()
+        self.model = model
+        self.trainer = trainer
+        # A local skip still needs a backward hook to complete the reducer pass.
+        self.skip_anchor = torch.nn.Parameter(next(model.parameters()).new_zeros(()))
+
+    def forward(self, data):
+        if self.trainer.apply_model is None:
+            score = self.model(data)
+        else:
+            score = self.trainer.apply_model(self.model, data)
+        loss = self.trainer.criterion(score, data, self.trainer)
+        return (self.skip_anchor * 0, False) if loss is None else (loss, True)
+
+
 class TrainerDDP(train.Trainer):
     def __init__(
         self,
@@ -81,61 +103,98 @@ class TrainerDDP(train.Trainer):
         if "parallel" not in config:
             raise ValueError("Configuration must contain 'parallel' section for DDP.")
 
-        super().__init__(
-            config,
-            criterion,
-            apply_model,
-            early_stopping,
-            validator,
-            tester,
-        )
-        # initialize the systems differently on each process/rank
+        self.rank = rank
+        self.world_size = config["parallel"]["world_size"]
+        model_class = config.get("model", {}).get("model_class")
+        reconstruction = model_class is not None and issubclass(model_class, CausalSetAutoencoder)
+        if reconstruction and (
+            not dist.is_initialized() or (rank, self.world_size) != (dist.get_rank(), dist.get_world_size())
+        ):
+            raise ValueError("Reconstruction TrainerDDP requires a matching initialized process group.")
+
+        use_cuda = torch.cuda.is_available() and torch.device(config["training"]["device"]).type != "cpu"
+        if use_cuda:
+            torch.cuda.set_device(rank)
+        local_device = torch.device(f"cuda:{rank}" if use_cuda else "cpu")
+
+        startup = [None, None]
+        if reconstruction and rank != 0:
+            dist.broadcast_object_list(startup, src=0, device=local_device)
+            _, error = startup
+            if error is not None:
+                raise RuntimeError(f"Rank zero could not initialize reconstruction training: {error}")
+        try:
+            super().__init__(
+                config,
+                criterion,
+                apply_model,
+                early_stopping,
+                validator,
+                tester,
+                run_path=startup[0],
+            )
+        except Exception as error:
+            if reconstruction and rank == 0:
+                startup[1] = f"{type(error).__name__}: {error}"
+                dist.broadcast_object_list(startup, src=0, device=local_device)
+            raise
+        if reconstruction and rank == 0:
+            startup[0] = self.data_path
+            dist.broadcast_object_list(startup, src=0, device=local_device)
+
+        # Keep model initialization reproducible from the configured seed on rank zero.
         torch.manual_seed(self.seed + rank)
         if torch.cuda.is_available():
             torch.cuda.manual_seed_all(self.seed + rank)
 
-        if torch.cuda.is_available() and config["training"]["device"] != "cpu":
-            torch.cuda.set_device(rank)
-            self.device = torch.device(f"cuda:{rank}")
-        else:
-            self.device = torch.device("cpu")
+        self.device = local_device
 
-        self.rank = rank
-        self.world_size = config["parallel"]["world_size"]
+        if reconstruction:
+            for evaluator in (self.validator, self.tester):
+                if evaluator is not None:
+                    evaluator.device = self.device
+                    if evaluator.apply_model is None:
+                        evaluator.apply_model = self.apply_model or apply_autoencoder_score
         self.logger.info("Initialized DDP trainer")
 
     def initialize_model(self) -> DDP:
-        """Initialize the model for training.
+        """Place the configured model on the local device and wrap it for training."""
+        if isinstance(self.model, DDP):
+            return self.model
+        model = super().initialize_model()
+        if self.is_reconstruction_run:
+            model = _ReconstructionLoss(model, self)
 
-        Returns:
-            DDP: The initialized model.
-        """
-        model = gnn_model.GNNModel.from_config(self.config["model"])
-
-        if self.device.type == "cpu" or (
-            isinstance(self.device, torch.device) and self.device.type == "cpu"
-        ):
-            d_id = None
-            o_id = None
-        else:
-            d_id = [
-                self.device,
-            ]
-            o_id = self.config["parallel"].get("output_device", None)
-        model = DDP(
+        device_ids = None if self.device.type == "cpu" else [self.device]
+        output_device = None if device_ids is None else self.config["parallel"].get("output_device")
+        self.model = DDP(
             model,
-            device_ids=d_id,
-            output_device=o_id,
-            find_unused_parameters=self.config["parallel"].get(
+            device_ids=device_ids,
+            output_device=output_device,
+            find_unused_parameters=self.is_reconstruction_run or self.config["parallel"].get(
                 "find_unused_parameters", False
             ),
         )
-        self.model = model.to(self.device, non_blocking=True)
-        self.logger.info(f"Model initialized on device: {self.device}")
         return self.model
 
+    def initialize_optimizer(self):
+        if self.is_reconstruction_run and isinstance(self.model, DDP) and self.optimizer is None:
+            wrapped_model = self.model
+            self.model = wrapped_model.module.model
+            try:
+                return super().initialize_optimizer()
+            finally:
+                self.model = wrapped_model
+        return super().initialize_optimizer()
+
     def prepare_dataloaders(
-        self, dataset: Dataset, split: list[float] = [0.8, 0.1, 0.1]
+        self,
+        dataset: Dataset | None = None,
+        split: list[float] = [0.8, 0.1, 0.1],
+        *,
+        train_dataset: Dataset | None = None,
+        val_dataset: Dataset | None = None,
+        test_dataset: Dataset | None = None,
     ) -> Tuple[
         DataLoader,
         DataLoader,
@@ -146,49 +205,46 @@ class TrainerDDP(train.Trainer):
         Args:
             dataset (Dataset): The dataset to split.
             split (list[float], optional): The proportions for train/val/test split. Defaults to [0.8, 0.1, 0.1].
+            train_dataset, val_dataset, test_dataset: Three precomputed splits, supplied together.
 
         Returns:
             Tuple[ DataLoader, DataLoader, DataLoader, ]: The data loaders for training, validation, and testing.
         """
-        train_size = int(len(dataset) * split[0])
-        val_size = int(len(dataset) * split[1])
-        test_size = len(dataset) - train_size - val_size
-        self.logger.info(
-            f"Preparing data loaders with split: {split}, train size: {train_size}, val size: {val_size}, test size: {test_size}"
-        )
-        if (
-            np.isclose(np.sum(split), 1.0, rtol=1e-05, atol=1e-08, equal_nan=False)
-            is False
-        ):
-            raise ValueError(
-                "Split ratios must sum to 1.0. Provided split: {}".format(split)
+        subsets = (train_dataset, val_dataset, test_dataset)
+        if dataset is None and all(subset is not None for subset in subsets):
+            self.train_dataset, self.val_dataset, self.test_dataset = subsets
+        elif dataset is not None and all(subset is None for subset in subsets):
+            if not np.isclose(np.sum(split), 1.0, rtol=1e-05, atol=1e-08, equal_nan=False):
+                raise ValueError(f"Split ratios must sum to 1.0. Provided split: {split}")
+            train_size = int(len(dataset) * split[0])
+            val_size = int(len(dataset) * split[1])
+            test_size = len(dataset) - train_size - val_size
+            self.train_dataset, self.val_dataset, self.test_dataset = torch.utils.data.random_split(
+                dataset, [train_size, val_size, test_size],
+                generator=torch.Generator().manual_seed(self.seed),
             )
+        else:
+            raise ValueError("Provide either one dataset or all three explicit split datasets.")
 
-        self.train_dataset, self.val_dataset, self.test_dataset = (
-            torch.utils.data.random_split(dataset, [train_size, val_size, test_size])
-        )
-
-        # samplers are needed to distribute the data across processes in such a way that each process gets a unique subset of the data
         self.train_sampler = torch.utils.data.DistributedSampler(
             self.train_dataset,
             num_replicas=self.world_size,
             rank=self.rank,
-            shuffle=True,
+            shuffle=self.config["training"].get("shuffle", True),
+            seed=self.seed,
         )
 
-        self.val_sampler = torch.utils.data.DistributedSampler(
-            self.val_dataset,
-            num_replicas=self.world_size,
-            rank=self.rank,
-            shuffle=False,
-        )
-
-        self.test_sampler = torch.utils.data.DistributedSampler(
-            self.test_dataset,
-            num_replicas=self.world_size,
-            rank=self.rank,
-            shuffle=False,
-        )
+        if self.is_reconstruction_run:
+            self.val_sampler = range(self.rank, len(self.val_dataset), self.world_size)
+            # Trainer.run_test reads the shared selection and can run on rank zero alone.
+            self.test_sampler = None
+        else:
+            self.val_sampler = torch.utils.data.DistributedSampler(
+                self.val_dataset, num_replicas=self.world_size, rank=self.rank, shuffle=False,
+            )
+            self.test_sampler = torch.utils.data.DistributedSampler(
+                self.test_dataset, num_replicas=self.world_size, rank=self.rank, shuffle=False,
+            )
 
         # make the data loaders
         train_loader = DataLoader(
@@ -207,7 +263,7 @@ class TrainerDDP(train.Trainer):
             batch_size=self.config["validation"]["batch_size"],
             num_workers=self.config["validation"].get("num_workers", 0),
             pin_memory=self.config["validation"].get("pin_memory", True),
-            drop_last=self.config["validation"].get("drop_last", False),
+            drop_last=not self.is_reconstruction_run and self.config["validation"].get("drop_last", False),
             prefetch_factor=self.config["validation"].get("prefetch_factor", None),
         )
 
@@ -239,7 +295,7 @@ class TrainerDDP(train.Trainer):
             should_stop = super()._check_model_status(eval_data)
         return should_stop
 
-    def save_checkpoint(self, name_addition: str = ""):
+    def save_checkpoint(self, name_addition: str = "") -> Path | None:
         """Save model checkpoint.
 
         Raises:
@@ -248,21 +304,110 @@ class TrainerDDP(train.Trainer):
             ValueError: If the training configuration does not contain 'checkpoint_path'.
         """
         # TODO: check if this works really - it should save the best model that is there
-        if self.rank == 0:
-            if self.model is None:
-                raise ValueError("Model must be initialized before saving checkpoint.")
-
-            self.logger.info(
-                f"Saving checkpoint for model model at epoch {self.epoch} to {self.checkpoint_path}"
-            )
-            outpath = self.checkpoint_path / f"model_{name_addition}.pt"
-
-            if outpath.exists() is False:
-                outpath.parent.mkdir(parents=True, exist_ok=True)
-                self.logger.info(f"Created directory {outpath.parent} for checkpoint.")
-
-            self.latest_checkpoint = outpath
+        if self.rank != 0:
+            return None
+        if self.model is None:
+            raise ValueError("Model must be initialized before saving checkpoint.")
+        outpath = self.checkpoint_path / f"model_{name_addition}.pt"
+        outpath.parent.mkdir(parents=True, exist_ok=True)
+        if self.is_reconstruction_run:
+            self._reconstruction_model().save(outpath)
+        else:
             torch.save(self.model, outpath)
+        self.latest_checkpoint = outpath
+        return outpath
+
+    def _reconstruction_model(self):
+        return self.model.module.model if isinstance(self.model, DDP) else self.model
+
+    def _run_train_epoch(self, model, optimizer, train_loader):
+        if not self.is_reconstruction_run:
+            return super()._run_train_epoch(model, optimizer, train_loader)
+
+        losses = torch.zeros(len(train_loader), dtype=torch.float64, device=self.device)
+        for index, batch in enumerate(train_loader):
+            model.zero_grad(set_to_none=True)
+            loss, active = model(batch.to(self.device))
+            count = batch.num_graphs
+            totals = torch.stack((
+                loss.detach().to(torch.float64) * count,
+                losses.new_tensor(count),
+                losses.new_tensor(active),
+            ))
+            dist.all_reduce(totals)
+            # DDP averages parameter gradients, so undo the world-size division.
+            # A local zero-decision shard contributes zero loss and its graph count.
+            (loss * (self.world_size * count / totals[1]).to(loss.dtype)).backward()
+            if totals[2].item():
+                optimizer.step()
+            losses[index] = totals[0] / totals[1]
+        return losses
+
+    def _validate_reconstruction(self, val_loader):
+        model = self._reconstruction_model()
+        # DDP's per-forward buffer sync would deadlock when evaluation shards
+        # have different lengths. Synchronize once, then evaluate the bare model.
+        for buffer in model.buffers():
+            dist.broadcast(buffer, src=0)
+        validation_result = self.validator.validate(model, val_loader)
+        totals = self.validator.graph_moments(validation_result, self.device)
+        dist.all_reduce(totals)
+        if totals[2].item() == 0:
+            raise ValueError("Distributed reconstruction validation requires at least one graph.")
+        mean, sigma = self.validator.report_graph_moments(totals)
+
+        if self.rank == 0 and self._uses_automatic_reconstruction_selection():
+            self._select_reconstruction_score(mean)
+        return mean, sigma
+
+    def _run_reconstruction_training(self, train_loader, val_loader, trial):
+        self.model = self.initialize_model()
+        optimizer = self.initialize_optimizer()
+        if optimizer is None:
+            raise RuntimeError("The reconstruction optimizer could not be initialized.")
+        steps = torch.tensor([len(train_loader), -len(train_loader)], device=self.device)
+        dist.all_reduce(steps, op=dist.ReduceOp.MAX)
+        if steps.sum().item():
+            raise ValueError("Distributed reconstruction training loaders must have equal step counts.")
+        if self.rank == 0:
+            self._record_reconstruction_data(train_loader, val_loader)
+        history = []
+        for _ in range(self.config["training"]["num_epochs"]):
+            self.model.train()
+            set_epoch = getattr(train_loader.sampler, "set_epoch", None)
+            if set_epoch is not None:
+                set_epoch(self.epoch)
+            losses = self._run_train_epoch(self.model, optimizer, train_loader)
+            history.append(losses.cpu())
+            mean = None
+            if self.validator is not None:
+                mean, _ = self._validate_reconstruction(val_loader)
+
+            decision = [False, False, None, 0]
+            if self.rank == 0:
+                if mean is not None and trial is not None:
+                    trial.report(mean, self.epoch)
+                    decision[0] = trial.should_prune()
+                if not decision[0]:
+                    decision[1] = self._check_model_status(
+                        self.validator.data if self.validator else history,
+                    )
+                decision[2:] = [self.best_score, self.best_epoch]
+            dist.broadcast_object_list(decision, src=0, device=self.device)
+            prune, stop, self.best_score, self.best_epoch = decision
+            if prune:
+                raise optuna.TrialPruned()
+            if stop:
+                break
+            self.epoch += 1
+
+        if self.rank == 0:
+            outpath = self.data_path / f"final_model_epoch={self.epoch}.pt"
+            self._reconstruction_model().save(outpath)
+            if self.validator is None and not self.selection_path.exists():
+                self.record_selected_checkpoint(outpath)
+        dist.barrier()
+        return history, self.validator.data if self.validator else []
 
     def run_training(
         self,
@@ -283,6 +428,9 @@ class TrainerDDP(train.Trainer):
             Tuple[torch.Tensor | Collection[Any], torch.Tensor | Collection[Any]]: The training and validation results.
         """
 
+        if self.is_reconstruction_run:
+            return self._run_reconstruction_training(train_loader, val_loader, trial)
+
         self.model = self.initialize_model()
         self.optimizer = self.initialize_optimizer()
 
@@ -300,6 +448,7 @@ class TrainerDDP(train.Trainer):
             total_training_data.append(epoch_data)
 
             # evaluation run on validation set
+            should_prune = False
             self.model.eval()
             if self.validator is not None:
                 validation_result = self.validator.validate(self.model, val_loader)
@@ -312,22 +461,17 @@ class TrainerDDP(train.Trainer):
                         avg_loss = avg_sigma_loss[0]
                         trial.report(avg_loss, self.epoch)
 
-                        # Handle pruning based on the intermediate value.
-                        if trial.should_prune():
-                            raise optuna.exceptions.TrialPruned()
+                        should_prune = trial.should_prune()
 
             dist.barrier()  # Ensure all processes have completed the epoch before checking status
-            should_stop = self._check_model_status(
+            should_stop = not should_prune and self._check_model_status(
                 self.validator.data if self.validator else total_training_data,
             )
-
-            object_list = [should_stop]
-
-            should_stop = dist.broadcast_object_list(
-                object_list, src=0, device=self.device
-            )
-            should_stop = object_list[0]
-
+            decision = [should_prune, should_stop]
+            dist.broadcast_object_list(decision, src=0, device=self.device)
+            should_prune, should_stop = decision
+            if should_prune:
+                raise optuna.TrialPruned()
             if should_stop:
                 break
 

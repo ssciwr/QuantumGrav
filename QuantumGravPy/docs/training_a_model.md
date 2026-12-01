@@ -929,3 +929,29 @@ one value per supervised graph per rollout. Free reconstruction compares
 generated step `i` to target row `i` in the input linear extension. This
 is an ordered correspondence. For a graph-derived feature that needs exact
 consistency, compute it on the completed generated cover.
+
+### Distributed reconstruction training
+
+Initialize one process per rank with `initialize_ddp` and construct a
+`TrainerDDP` in each process. Use the same reconstruction model and objective
+as for `Trainer`, and set `parallel.world_size` to the process-group size.
+For CPU use the Gloo backend and set `training.device` to `cpu`. Give all
+ranks access to the run directory and pass the same split datasets to
+`prepare_dataloaders`. The built-in training sampler can pad the training
+split to make the step count equal across ranks. Custom training loaders
+must likewise have equal step counts.
+
+Reconstruction objectives must return the mean over graphs in the local
+batch. DDP weights gradients by each rank's graph count. Singleton graphs
+still count toward the mean. For link-only training, every rank skips the
+optimizer step when the global batch has no link decisions.
+
+`DefaultValidator` with `evaluate_graph_nll` reports the global per-graph mean,
+standard deviation, and graph count. Validation keeps each held-out graph once,
+even when the ranks have different numbers of batches. Checkpoint selection,
+early stopping, and Optuna pruning use the global result. Rank zero writes the
+selected autoencoder checkpoint in the same format as `Trainer`. A plain
+early-stopping callback can stop training while NLL still determines the
+selected checkpoint. The test loader uses the same unsharded split on each
+rank, so running `run_test` on rank zero is sufficient. Set
+`testing.drop_last: false` to include a partial final batch.

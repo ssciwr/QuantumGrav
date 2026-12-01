@@ -5,6 +5,8 @@ import numpy as np
 import pandas as pd
 import logging
 
+from .models.causal_set_autoencoder import evaluate_graph_nll
+
 
 class DefaultEvaluator:
     """Default evaluator for model evaluation - testing and validation during training"""
@@ -45,6 +47,7 @@ class DefaultEvaluator:
         model.eval()
         current_data = []
         self.batch_graph_counts = []
+        self._graph_nll_moments = None
 
         with torch.no_grad():
             for i, batch in enumerate(data_loader):
@@ -56,8 +59,34 @@ class DefaultEvaluator:
                 loss = self.criterion(outputs, data)
                 current_data.append(loss)
                 self.batch_graph_counts.append(getattr(batch, "num_graphs", 1))
+                if self.criterion is evaluate_graph_nll:
+                    values = -torch.stack([graph.log_prob for graph in outputs.graphs]).to(torch.float64)
+                    moments = torch.stack((
+                        values.sum(), values.square().sum(), values.new_tensor(values.numel()),
+                    ))
+                    if self._graph_nll_moments is None:
+                        self._graph_nll_moments = moments
+                    else:
+                        self._graph_nll_moments += moments
 
         return current_data
+
+    def graph_moments(self, data, device) -> torch.Tensor:
+        """Return additive sums, squared sums, and graph counts for validation."""
+        nll_moments = getattr(self, "_graph_nll_moments", None)
+        if nll_moments is not None:
+            return nll_moments
+        values = torch.as_tensor(data, dtype=torch.float64, device=device)
+        counts = torch.as_tensor(self.batch_graph_counts, dtype=torch.float64, device=device)
+        return torch.stack(((values * counts).sum(), (values.square() * counts).sum(), counts.sum()))
+
+    def report_graph_moments(self, moments: torch.Tensor) -> tuple[float, float]:
+        total, squares, count = moments.tolist()
+        self.graph_count = int(count)
+        self.logger.info("Validation graphs: %d", self.graph_count)
+        mean = total / count
+        sigma = np.sqrt(np.maximum(0.0, squares / count - mean**2))
+        return self._report_summary(mean, float(sigma))
 
     def report(self, data: list | pd.Series | torch.Tensor | np.ndarray) -> None:
         """Report the evaluation results.
@@ -76,6 +105,9 @@ class DefaultEvaluator:
 
         avg = np.mean(data)
         sigma = np.std(data)
+        self._report_summary(avg, sigma)
+
+    def _report_summary(self, avg, sigma):
         self.logger.info(f"Average loss: {avg}, Standard deviation: {sigma}")
 
         if isinstance(self.data, list):
@@ -89,6 +121,8 @@ class DefaultEvaluator:
                 axis=0,
                 ignore_index=True,
             )
+
+        return avg, sigma
 
 
 class DefaultTester(DefaultEvaluator):

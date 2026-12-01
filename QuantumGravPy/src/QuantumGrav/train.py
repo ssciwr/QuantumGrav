@@ -179,20 +179,30 @@ class Trainer:
         # Replacing the model invalidates any optimizer tied to the old parameters.
         self.optimizer = None
 
+    def _uses_automatic_reconstruction_selection(self) -> bool:
+        return (
+            getattr(self.validator, "criterion", None) is evaluate_graph_nll
+            and not hasattr(self.early_stopping, "found_better_model")
+            and not hasattr(self.early_stopping, "best_checkpoint_path")
+        )
+
     def _select_reconstruction_checkpoint(self, validation_result) -> None:
-        if (
-            self.early_stopping is not None
-            or getattr(self.validator, "criterion", None) is not evaluate_graph_nll
-        ):
+        if not self._uses_automatic_reconstruction_selection():
             return
 
         counts = self.validator.batch_graph_counts
         if not counts:
             return
-        mean_nll = sum(
-            float(loss) * count for loss, count in zip(validation_result, counts, strict=True)
-        )
-        mean_nll /= sum(counts)
+        if isinstance(self.validator, DefaultValidator):
+            total, _, count = self.validator.graph_moments(validation_result, self.device).tolist()
+        else:
+            total = sum(
+                float(loss) * count for loss, count in zip(validation_result, counts, strict=True)
+            )
+            count = sum(counts)
+        self._select_reconstruction_score(total / count)
+
+    def _select_reconstruction_score(self, mean_nll: float) -> None:
         if np.isfinite(mean_nll) and (self.best_score is None or mean_nll < self.best_score):
             path = self.save_checkpoint(name_addition=f"_{self.epoch}_current_best")
             self.record_selected_checkpoint(path)
@@ -440,7 +450,7 @@ class Trainer:
                 explicit_path = getattr(self.early_stopping, "best_checkpoint_path", None)
                 if explicit_path is not None:
                     self.record_selected_checkpoint(explicit_path)
-                elif self.early_stopping.found_better_model:
+                elif getattr(self.early_stopping, "found_better_model", False):
                     path = self.save_checkpoint(name_addition=f"_{self.epoch}_current_best")
                     self.record_selected_checkpoint(path)
             if should_stop:
@@ -512,7 +522,17 @@ class Trainer:
                 validation_result = self.validator.validate(self.model, val_loader)
                 if self.is_reconstruction_run:
                     self._select_reconstruction_checkpoint(validation_result)
-                self.validator.report(validation_result)
+                if (
+                    self.is_reconstruction_run
+                    and isinstance(self.validator, DefaultValidator)
+                    and self.validator.criterion is evaluate_graph_nll
+                    and self.validator.batch_graph_counts
+                ):
+                    self.validator.report_graph_moments(
+                        self.validator.graph_moments(validation_result, self.device)
+                    )
+                else:
+                    self.validator.report(validation_result)
 
                 # integrate Optuna here for hyperparameter tuning
                 if trial is not None:
