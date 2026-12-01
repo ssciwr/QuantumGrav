@@ -274,6 +274,7 @@ def test_trainer_ddp_init_model(config):
     QG.cleanup_ddp()
 
 
+@pytest.mark.julia_integration
 def test_trainer_ddp_prepare_dataloaders(make_dataset, config):
     QG.initialize_ddp(0, 1, "localhost", "23456", "gloo")
 
@@ -302,6 +303,7 @@ def test_trainer_ddp_prepare_dataloaders(make_dataset, config):
     QG.cleanup_ddp()
 
 
+@pytest.mark.julia_integration
 def test_trainer_ddp_check_model_status(config, make_dataloader):
     QG.initialize_ddp(0, 1, "localhost", "23456", "gloo")
 
@@ -342,6 +344,7 @@ def test_trainer_ddp_check_model_status(config, make_dataloader):
     QG.cleanup_ddp()
 
 
+@pytest.mark.julia_integration
 def test_trainer_ddp_run_training(config, make_dataset):
     QG.initialize_ddp(0, 1, "localhost", "23456", "gloo")
     trainer = QG.TrainerDDP(

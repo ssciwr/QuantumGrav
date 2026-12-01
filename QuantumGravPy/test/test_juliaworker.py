@@ -1,7 +1,11 @@
+import builtins
+from unittest.mock import MagicMock
+
 import QuantumGrav as QG
 import pytest
 
 
+@pytest.mark.julia_integration
 def test_juliaworker_works(jlcall_args, jl_vars):
     jlworker = QG.JuliaWorker(
         jl_kwargs=jlcall_args,
@@ -36,13 +40,42 @@ def test_juliaworker_no_codepath(jlcall_args):
         )
 
 
-def test_juliaworker_jl_failure(jlcall_args, jl_vars, mocker):
-    # mock the jl_call stuff such that it raises an error
-    mock_module = mocker.MagicMock()
+@pytest.mark.parametrize(
+    "failure",
+    [
+        ModuleNotFoundError("JuliaCall is unavailable", name="juliacall"),
+        ModuleNotFoundError("JuliaCall dependency is unavailable", name="juliapkg"),
+        RuntimeError("Julia failed to start"),
+    ],
+    ids=["bridge-missing", "dependency-missing", "runtime-failure"],
+)
+def test_juliaworker_import_failure(jl_vars, monkeypatch, failure):
+    original_import = builtins.__import__
+
+    def import_module(name, *args, **kwargs):
+        if name == "juliacall":
+            raise failure
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", import_module)
+    if getattr(failure, "name", None) == "juliacall":
+        with pytest.raises(ImportError, match=r'pip install -e "\.\[julia\]"') as caught:
+            QG.JuliaWorker(**jl_vars)
+        assert caught.value.__cause__ is failure
+    else:
+        with pytest.raises(type(failure)) as caught:
+            QG.JuliaWorker(**jl_vars)
+        assert caught.value is failure
+
+
+@pytest.mark.julia_integration
+def test_juliaworker_jl_failure(jlcall_args, jl_vars, monkeypatch):
+    import juliacall
+
+    mock_module = MagicMock()
     mock_module.seval.side_effect = RuntimeError("Julia call failed.")
 
-    # Mock the newmodule function to return our mock module
-    mocker.patch("juliacall.newmodule", return_value=mock_module)
+    monkeypatch.setattr(juliacall, "newmodule", lambda name: mock_module)
 
     with pytest.raises(RuntimeError, match="Julia call failed."):
         QG.JuliaWorker(
@@ -54,6 +87,7 @@ def test_juliaworker_jl_failure(jlcall_args, jl_vars, mocker):
         )
 
 
+@pytest.mark.julia_integration
 def test_juliaworker_jl_call(jlcall_args, jl_vars):
     jlworker = QG.JuliaWorker(
         jl_kwargs=jlcall_args,
@@ -76,3 +110,19 @@ def test_juliaworker_jl_call(jlcall_args, jl_vars):
             "max_pathlen_past",
         ]
     )
+
+
+@pytest.mark.julia_integration
+def test_julia_fixture_generator_continues_stream(create_data, julia_generator_constructor):
+    _, generator = create_data
+
+    def fingerprint(batch):
+        return [
+            (int(sample["atomcount"]), sample["adjacency_matrix"].to_numpy().tobytes())
+            for sample in batch
+        ]
+
+    first, second = fingerprint(generator(5)), fingerprint(generator(5))
+    assert first != second
+    restarted = julia_generator_constructor({"seed": 42})
+    assert first + second == fingerprint(restarted(10))

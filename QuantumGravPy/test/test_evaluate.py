@@ -111,6 +111,7 @@ def test_default_evaluator_creation(gnn_model_eval):
     assert evaluator.apply_model is not None
 
 
+@pytest.mark.julia_integration
 def test_default_evaluator_evaluate(make_dataloader, gnn_model_eval):
     dataloader = make_dataloader
     device = torch.device("cpu")
@@ -158,6 +159,7 @@ def test_default_tester_creation():
     assert tester.apply_model is None
 
 
+@pytest.mark.julia_integration
 def test_default_tester_test(make_dataloader, gnn_model_eval):
     dataloader = make_dataloader
     device = torch.device("cpu")

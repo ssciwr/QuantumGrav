@@ -44,17 +44,40 @@ jobs:
             - uses: actions/setup-python@v4
               with:
                 python-version: ${{ matrix.python-version }}
-            - name: install torch[CPU]
-              run: |
-                ls
-                python -m pip install --upgrade pip
-                pip install -r QuantumGravPy/requirements-cpu.txt
+            - name: Install CPU dependencies
+              run: python -m pip install -r QuantumGravPy/requirements-cpu.txt
             - name: Install package and dependencies
               working-directory: ./QuantumGravPy
-              run: |
-                python -m pip install --upgrade pip
-                pip install -e .[dev,docs]
-            - name: Run tests
+              run: python -m pip install -e ".[dev]"
+            - name: Run CPU tests without JuliaCall
               working-directory: ./QuantumGravPy
               run: |
-                pytest test --cov=./src/QuantumGrav --cov-report=xml
+                python -c "import importlib.util; assert importlib.util.find_spec('juliacall') is None; import QuantumGrav"
+                python -m pytest test --strict-markers -m "not julia_integration" -rs --cov=./src/QuantumGrav --cov-report=xml
+    test_python_julia:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-python@v4
+              with:
+                python-version: '3.12'
+            - uses: julia-actions/setup-julia@v2
+              with:
+                version: '1.11'
+            - uses: julia-actions/cache@v2
+            - name: Instantiate Julia writer dependencies
+              run: julia --project=QuantumGrav.jl -e 'using Pkg; Pkg.instantiate()'
+            - name: Install CPU dependencies
+              run: python -m pip install -r QuantumGravPy/requirements-cpu.txt
+            - name: Install Julia bridge and Python test dependencies
+              working-directory: ./QuantumGravPy
+              run: python -m pip install -e ".[dev,julia]"
+            - name: Test the Julia writer with the Python reconstruction reader
+              working-directory: ./QuantumGravPy
+              run: python -m pytest test/test_julia_reconstruction_storage.py --strict-markers -m julia_integration -rs
+            - name: Run JuliaCall integration tests
+              working-directory: ./QuantumGravPy
+              run: |
+                export PYTHON_JULIAPKG_EXE="$(command -v julia)"
+                # Preload JuliaCall before test collection imports PyTorch.
+                python -m pytest -p juliacall test --ignore=test/test_julia_reconstruction_storage.py --strict-markers -m julia_integration -rs

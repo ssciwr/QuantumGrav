@@ -38,6 +38,13 @@ python -m pip install -e .
 
 After installation you can import the package as `import QuantumGrav` from Python code or a REPL.
 
+Install the `julia` extra with `python -m pip install -e ".[julia]"` to use `QuantumGrav.JuliaWorker`. In a process that uses `JuliaWorker`, import `juliacall` before importing `torch` or `QuantumGrav` to avoid native runtime crashes.
+
+```python
+import juliacall
+from QuantumGrav import JuliaWorker
+```
+
 ## Installation as a developer
 1. Clone the repository from [here](https://github.com/ssciwr/QuantumGrav).
 
@@ -49,11 +56,20 @@ cd QuantumGravPy
 python -m pip install -e .[dev,docs]
 ```
 
-Run the Python unit tests from the repository root (with the virtualenv activated):
+Run the CPU tests from `QuantumGravPy` with the virtual environment activated.
 
 ```bash
-cd QuantumGravPy
-pytest test
+python -m pytest test --strict-markers -m "not julia_integration" -rs
+```
+
+With Julia on your PATH, instantiate the Julia writer project and run the cross-runtime tests from the same directory.
+
+```bash
+python -m pip install -e ".[dev,julia]"
+julia --project=../QuantumGrav.jl -e 'using Pkg; Pkg.instantiate()'
+python -m pytest test/test_julia_reconstruction_storage.py --strict-markers -m julia_integration -rs
+PYTHON_JULIAPKG_EXE="$(command -v julia)" python -m pytest -p juliacall test \
+  --ignore=test/test_julia_reconstruction_storage.py --strict-markers -m julia_integration -rs
 ```
 
 ### Building the documentation locally

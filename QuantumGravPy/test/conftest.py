@@ -1,5 +1,4 @@
 import pytest
-import juliacall as jcall
 from pathlib import Path
 import zarr
 import numpy as np
@@ -17,7 +16,7 @@ from torch_geometric.loader import DataLoader
 # data
 @pytest.fixture
 def basic_transform():
-    def transform(raw: jcall.DictValue) -> Data:
+    def transform(raw: Any) -> Data:
         # this function will transform the raw data dictionary from Julia into a PyTorch Geometric Data object. Hence, we have to deal with julia objects here
         adj_raw = raw["adjacency_matrix"]
         adj_matrix = torch.tensor(adj_raw, dtype=torch.float32)
@@ -56,7 +55,7 @@ def basic_transform():
 
 @pytest.fixture
 def basic_converter():
-    def converter(raw: jcall.DictValue) -> dict:
+    def converter(raw: Any) -> dict:
         # convert the raw data dictionary from Julia into a standard Python dictionary
         return {
             "dimension": int(raw["dimension"]),
@@ -112,36 +111,31 @@ def jl_vars(julia_paths):
     return julia_paths
 
 
-@pytest.fixture
-def create_data(tmp_path_factory, julia_paths):
-    datafiles = []
-    tmpdir = tmp_path_factory.mktemp("test_data_quantumgrav")
-
-    # make the julia module available
-    path = str(Path(__file__).parent.joinpath("julia_testmodule.jl"))
+@pytest.fixture(scope="session")
+def julia_generator_constructor(julia_paths):
+    import juliacall as jcall
 
     jl_module = jcall.newmodule("test_qg")
-
     for dep in julia_paths["jl_dependencies"]:
         jl_module.seval(f'using Pkg; Pkg.add("{dep}")')
-
     jl_module.seval(
         f'using Pkg; Pkg.develop(path="{julia_paths["jl_base_module_path"]}", name="QuantumGrav")'
-    )  # only for now -> get from package index later
-    jl_module.seval(f'include("{path}")')
-    generator_constructor = getattr(jl_module, "Generator")
-    jl_generator = generator_constructor(
-        {
-            "seed": 42,
-        }
     )
+    jl_module.seval(f'include("{julia_paths["jl_code_path"]}")')
+    return jl_module.Generator
 
-    return path, datafiles, tmpdir, jl_generator
+
+@pytest.fixture
+def create_data(tmp_path_factory, julia_generator_constructor):
+    tmpdir = tmp_path_factory.mktemp("test_data_quantumgrav")
+    jl_generator = julia_generator_constructor({"seed": 42})
+    return tmpdir, jl_generator
 
 
 @pytest.fixture
 def create_data_zarr_basic(create_data):
-    path, datafiles, tmpdir, jl_generator = create_data
+    tmpdir, jl_generator = create_data
+    datafiles = []
 
     for i in range(3):
         data = jl_generator(5)

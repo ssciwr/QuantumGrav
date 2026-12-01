@@ -335,13 +335,8 @@ def test_fresh_process_reopens_run_and_tests_exact_selection(config, dataset, tm
         expected_path,
     )
 
-    # A child started from a native JuliaCall parent can crash while loading
-    # JuliaCall and PyTorch. The checkpoint round trip exercises only Python.
     script = dedent("""
         import sys
-        import types
-        sys.modules["juliacall"] = types.ModuleType("juliacall")
-
         from pathlib import Path
         import torch
         import yaml

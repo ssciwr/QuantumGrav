@@ -10,6 +10,7 @@ from torch_geometric.loader import DataLoader
 
 
 @pytest.mark.parametrize("n", [1, 3], ids=["sequential", "parallel"])
+@pytest.mark.julia_integration
 def test_ondisk_dataset_creation_processing(request, create_data_zarr, read_data, n):
     datadir, datafiles = create_data_zarr
     dataset = QG.QGDataset(
@@ -42,6 +43,7 @@ def test_ondisk_dataset_creation_processing(request, create_data_zarr, read_data
     assert isinstance(dataset[5], Data)
 
 
+@pytest.mark.julia_integration
 def test_ondisk_dataset_creation_processing_no_pre_transform(
     create_data_zarr, read_data_dict
 ):
@@ -73,6 +75,7 @@ def test_ondisk_dataset_creation_processing_no_pre_transform(
     assert isinstance(dataset[5], dict)
 
 
+@pytest.mark.julia_integration
 def test_ondisk_dataset_map_index(create_data_zarr, read_data_dict):
     datadir, datafiles = create_data_zarr
     dataset = QG.QGDataset(
@@ -102,6 +105,7 @@ def test_ondisk_dataset_map_index(create_data_zarr, read_data_dict):
         dataset.map_index(15)
 
 
+@pytest.mark.julia_integration
 def test_ondisk_dataset_get(create_data_zarr, read_data_dict):
     datadir, datafiles = create_data_zarr
     dataset = QG.QGDataset(
@@ -139,6 +143,7 @@ def test_ondisk_dataset_get(create_data_zarr, read_data_dict):
     assert len(dataset.stores) == 0
 
 
+@pytest.mark.julia_integration
 def test_ondisk_dataset_with_dataloader(create_data_zarr, read_data):
     datadir, datafiles = create_data_zarr
     dataset = QG.QGDataset(

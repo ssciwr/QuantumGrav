@@ -21,7 +21,6 @@ dependencies = [
     "networkx",
     "scikit-learn",
     "joblib",
-    "juliacall",
     "PyYAML",
     "zarr",
     "optuna",
@@ -36,10 +35,10 @@ allow-direct-references = true
 
 # Optional dependencies
 [project.optional-dependencies]
+julia = ["juliacall"]
 dev = [
     "pytest",
     "pytest-cov",
-    "pytest-mock",
 ]
 docs = [
     "mkdocs",
@@ -52,4 +51,7 @@ addopts = [
     "--import-mode=importlib",
     "-vvv",
     "-s",
+]
+markers = [
+    "julia_integration: requires a real Julia runtime or JuliaCall bridge",
 ]

@@ -267,6 +267,7 @@ def test_trainer_init_optimizer(config):
     assert isinstance(optimizer, torch.optim.Optimizer)
 
 
+@pytest.mark.julia_integration
 def test_trainer_prepare_dataloader(make_dataset, config):
     trainer = QG.Trainer(
         config,
@@ -301,6 +302,7 @@ def test_trainer_prepare_dataloader(make_dataset, config):
         assert batch.x.shape == (15, 2)
 
 
+@pytest.mark.julia_integration
 def test_trainer_prepare_dataloader_broken(make_dataset, config):
     trainer = QG.Trainer(
         config,
@@ -320,6 +322,7 @@ def test_trainer_prepare_dataloader_broken(make_dataset, config):
         trainer.prepare_dataloaders(make_dataset, split=[0.9, 0.2, 0.1])
 
 
+@pytest.mark.julia_integration
 def test_trainer_train_epoch(make_dataset, config):
     trainer = QG.Trainer(
         config,
@@ -460,6 +463,7 @@ def test_trainer_check_model_status_no_model(config):
         trainer.save_checkpoint()
 
 
+@pytest.mark.julia_integration
 def test_trainer_run_training(make_dataset, config):
     trainer = QG.Trainer(
         config,
@@ -499,6 +503,7 @@ def test_trainer_run_training(make_dataset, config):
     assert len(trainer.validator.data) == config["training"]["num_epochs"]
 
 
+@pytest.mark.julia_integration
 def test_trainer_run_test(make_dataset, config):
     trainer = QG.Trainer(
         config,

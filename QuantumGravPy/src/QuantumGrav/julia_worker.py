@@ -1,6 +1,5 @@
 from pathlib import Path
 from typing import Any
-import juliacall as jcall
 
 
 class JuliaWorker:
@@ -32,6 +31,7 @@ class JuliaWorker:
             ValueError: If the Julia function name is not provided.
             ValueError: If the Julia code path is not provided.
             FileNotFoundError: If the Julia code path does not exist.
+            ImportError: If the optional JuliaCall package is missing.
             NotImplementedError: If the base module path is not provided.
             RuntimeError: If there is an error loading the base module.
             RuntimeError: If there is an error loading Julia dependencies.
@@ -48,6 +48,18 @@ class JuliaWorker:
         jl_code_path = Path(jl_code_path).resolve().absolute()
         if not jl_code_path.exists():
             raise FileNotFoundError(f"Julia code path {jl_code_path} does not exist.")
+
+        try:
+            import juliacall as jcall
+        except ModuleNotFoundError as error:
+            if error.name != "juliacall":
+                raise
+            raise ImportError(
+                'JuliaWorker requires JuliaCall. Install it with '
+                'python -m pip install "QuantumGrav[julia]", or use '
+                'python -m pip install -e ".[julia]" from QuantumGravPy.',
+                name="juliacall",
+            ) from error
 
         self.jl_constructor_name = jl_constructor_name
         self.jl_module_name = "QuantumGravPy2Jl"  # the module name is hardcoded here

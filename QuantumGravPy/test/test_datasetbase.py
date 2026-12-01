@@ -6,6 +6,7 @@ from torch_geometric.data import Data
 import zarr
 
 
+@pytest.mark.julia_integration
 def test_dataset_base_creation(create_data_zarr, tmp_path):
     _, datafiles = create_data_zarr
 
@@ -42,6 +43,7 @@ def test_dataset_base_creation(create_data_zarr, tmp_path):
     assert dataset.metadata["chunksize"] == 300
 
 
+@pytest.mark.julia_integration
 def test_dataset_base_creation_nonprocess(create_data_zarr, tmp_path):
     _, datafiles = create_data_zarr
     dataset_nonprocess = QG.dataset_base.QGDatasetBase(
@@ -59,6 +61,7 @@ def test_dataset_base_creation_nonprocess(create_data_zarr, tmp_path):
     assert (Path(dataset_nonprocess.processed_dir) / "metadata.yaml").exists() is False
 
 
+@pytest.mark.julia_integration
 def test_dataset_base_creation_fails_bad_datafile(create_data_zarr, tmp_path):
     _, datafiles = create_data_zarr
 
@@ -78,6 +81,7 @@ def test_dataset_base_creation_fails_bad_datafile(create_data_zarr, tmp_path):
         )
 
 
+@pytest.mark.julia_integration
 def test_dataset_base_creation_fails_no_data_reader(create_data_zarr, tmp_path):
     _, datafiles = create_data_zarr
 
@@ -96,6 +100,7 @@ def test_dataset_base_creation_fails_no_data_reader(create_data_zarr, tmp_path):
 
 @pytest.mark.parametrize("mode", ["fallback", "normal"], ids=["fallback", "normal"])
 @pytest.mark.parametrize("n", [1, 2], ids=["sequential", "parallel"])
+@pytest.mark.julia_integration
 def test_dataset_base_process_chunk_zarr(
     read_data, create_data_zarr, create_data_zarr_basic, mode, n
 ):

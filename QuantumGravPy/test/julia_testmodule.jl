@@ -13,10 +13,10 @@ In detail, this module defines a `Generator` struct and a call operator that gen
 A struct that represents a random data generator for causal sets.
 
 # Fields:
-- `seed::Int64`: Random seed for reproducibility.
+- `rng::Random.Xoshiro`: Persistent random stream initialized from the configured seed.
 """
 struct Generator
-    seed::Int64
+    rng::Random.Xoshiro
 end
 
 """
@@ -30,7 +30,7 @@ Returns:
 - `Generator`: An instance of the `Generator` struct initialized with the provided seed.
 """
 function Generator(config::AbstractDict)
-    return Generator(config["seed"])
+    return Generator(Random.Xoshiro(config["seed"]))
 end
 
 """
@@ -60,7 +60,7 @@ function (gen::Generator)(batchsize::Int)
     max_atomcount = 15
 
     # rng and distributions for the random generation
-    rng = Random.Xoshiro(gen.seed)
+    rng = gen.rng
     atomcount_distr = Distributions.DiscreteUniform(min_atomcount, max_atomcount)
 
     # make a bunch of datapoints
