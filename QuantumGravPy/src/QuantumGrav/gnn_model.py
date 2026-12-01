@@ -382,17 +382,18 @@ class GNNModel(torch.nn.Module, base.Configurable):
         gcn_kwargs: Dict[str, Any] | None = None,
         latent_args: Sequence[Any] | None = None,
         latent_kwargs: Dict[str, Any] | None = None,
-    ) -> torch.Tensor:
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None] | None:
         """Get embeddings from the GCN model.
 
         Args:
             x (torch.Tensor): Input node features.
             edge_index (torch.Tensor): Graph connectivity information.
-            batch (torch.Tensor): Batch vector for pooling.
+            batch (torch.Tensor): Batch vector for pooling or a latent module with
+                accepts_batch=True. Explicit latent arguments take precedence.
             gcn_kwargs (dict, optional): Additional arguments for the GCN. Defaults to None.
 
         Returns:
-            torch.Tensor: Embedding vector for the graph features.
+            Pooled embeddings or the latent module's output.
         """
         # apply the GCN backbone to the node features
         embeddings = self.encoder(x, edge_index, **(gcn_kwargs if gcn_kwargs else {}))
@@ -413,11 +414,15 @@ class GNNModel(torch.nn.Module, base.Configurable):
             return self.aggregate_pooling(pooled_embeddings)
 
         elif self.with_latent:
-            return self.latent_model(
-                embeddings,
-                *(latent_args if latent_args is not None else []),
-                **(latent_kwargs if latent_kwargs is not None else {}),
-            )
+            args = latent_args if latent_args is not None else ()
+            kwargs = latent_kwargs if latent_kwargs is not None else {}
+            if (
+                getattr(self.latent_model, "accepts_batch", False) is True
+                and len(args) == 0
+                and "batch" not in kwargs
+            ):
+                kwargs = {**kwargs, "batch": batch}
+            return self.latent_model(embeddings, *args, **kwargs)
 
     def compute_downstream_tasks(
         self,

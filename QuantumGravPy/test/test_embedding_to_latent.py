@@ -635,3 +635,186 @@ def test_latent_gradient_flow_without_bottleneck(
 
     for _, p in latent.named_parameters():
         assert p.grad is not None, "Parameters must receive gradients in no-bottleneck VAE mode."
+
+def _mean_latent(**kwargs):
+    config = {
+        "pooling_layers": [(torch_geometric.nn.global_mean_pool, None, None)],
+        "aggregate_pooling_type": lambda pooled: pooled[0],
+    }
+    return GraphEmbeddingToLatent(**(config | kwargs))
+
+
+def test_gnn_forwards_graph_batch_and_preserves_task_dispatch():
+    Data = torch_geometric.data.Data
+    Batch = torch_geometric.data.Batch
+    edges = torch.empty((2, 0), dtype=torch.long)
+    graphs = [
+        Data(x=torch.tensor([[1.0, 2.0], [3.0, 4.0]]), edge_index=edges),
+        Data(x=torch.tensor([[10.0, 20.0]]), edge_index=edges),
+    ]
+    model = QG.GNNModel(
+        encoder_type=lambda x, edge_index: x,
+        downstream_tasks=[(lambda latent, scale: (scale * latent[0], *latent[1:]), (), {})],
+        latent_model_type=_mean_latent(),
+    ).eval()
+
+    with torch.no_grad():
+        batched = Batch.from_data_list(graphs)
+        expected = torch.tensor([[2.0, 3.0], [10.0, 20.0]])
+        task_args = [(2,)]
+        output = model(
+            batched.x, batched.edge_index, batched.batch,
+            downstream_task_args=task_args,
+        )
+        z, mu, logvar = output[0]
+        torch.testing.assert_close(z, 2 * expected)
+        assert mu is None and logvar is None
+
+        individual = torch.cat([
+            model.get_embeddings(graph.x, graph.edge_index)[0] for graph in graphs
+        ])
+        torch.testing.assert_close(individual, expected)
+
+        reversed_batch = Batch.from_data_list(graphs[::-1])
+        reversed_output = model.get_embeddings(
+            reversed_batch.x, reversed_batch.edge_index, reversed_batch.batch
+        )
+        torch.testing.assert_close(reversed_output[0], expected.flip(0))
+
+        for explicit_batch in (
+            {"latent_kwargs": {"batch": batched.batch}},
+            {"latent_args": (batched.batch,)},
+        ):
+            manual = model.get_embeddings(
+                batched.x, batched.edge_index, torch.zeros_like(batched.batch),
+                **explicit_batch,
+            )
+            torch.testing.assert_close(manual[0], expected)
+
+
+def test_gnn_does_not_forward_batch_to_generic_latent():
+    model = QG.GNNModel(
+        encoder_type=lambda x, edge_index: x,
+        downstream_tasks=[(torch.nn.Identity, (), {})],
+        latent_model_type=lambda x, *, offset: x + offset,
+    )
+    x = torch.arange(3.0).reshape(3, 1)
+    output = model(
+        x, torch.empty((2, 0), dtype=torch.long), torch.tensor([0, 0, 1]),
+        latent_kwargs={"offset": 5},
+    )
+    torch.testing.assert_close(output[0], x + 5)
+
+
+def test_latent_accepts_unsorted_graph_assignments():
+    x = torch.tensor([[10.0], [1.0], [3.0]])
+    z, _, _ = _mean_latent()(x, torch.tensor([1, 0, 0]))
+    torch.testing.assert_close(z, torch.tensor([[2.0], [10.0]]))
+
+
+@pytest.mark.parametrize("embeddings", [
+    [[1.0]],
+    torch.ones(3),
+    torch.ones(3, 1, 1),
+    torch.empty(0, 2),
+    torch.empty(3, 0),
+    torch.ones(3, 2, dtype=torch.long),
+])
+def test_latent_rejects_invalid_node_embeddings(embeddings):
+    with pytest.raises(ValueError, match="Node embeddings must be a nonempty floating tensor"):
+        _mean_latent()(embeddings)
+
+
+@pytest.mark.parametrize("batch", [
+    [0, 0, 1],
+    torch.tensor([0, 1]),
+    torch.tensor([[0], [0], [1]]),
+    torch.tensor([0, 0, 1], dtype=torch.int32),
+    torch.empty(3, dtype=torch.long, device="meta"),
+])
+def test_latent_rejects_invalid_batch_vectors(batch):
+    with pytest.raises(ValueError, match="torch.long vector.*same device"):
+        _mean_latent()(torch.ones(3, 2), batch)
+
+
+@pytest.mark.parametrize("batch", [[-1, 0, 0], [1, 1, 2], [0, 2, 2], [0, 0, 10**12]])
+def test_latent_rejects_invalid_graph_ids(batch):
+    with pytest.raises(ValueError, match="contiguous nonnegative graph IDs"):
+        _mean_latent()(torch.ones(3, 2), torch.tensor(batch))
+
+
+@pytest.mark.parametrize(("config", "message"), [
+    (
+        {"pooling_layers": [(lambda x, batch: x.mean(0), (), {})]},
+        "Pooling layer 0",
+    ),
+    (
+        {"pooling_layers": [(lambda x, batch: x.mean(0, keepdim=True), (), {})]},
+        "Pooling layer 0",
+    ),
+    ({"aggregate_pooling_type": torch.nn.Identity}, "Pooling aggregation"),
+    ({"aggregate_pooling_type": lambda pooled: pooled[0][:, :0]}, "Pooling aggregation"),
+    ({"bottleneck_type": lambda h: h[0]}, "Bottleneck"),
+    ({"bottleneck_type": lambda h: h[:1]}, "Bottleneck"),
+    ({"bottleneck_type": lambda h: h.long()}, "Bottleneck"),
+    (
+        {"mu_head_type": lambda h: h[0], "logvar_head_type": torch.nn.Identity},
+        "Mean head",
+    ),
+    (
+        {"mu_head_type": torch.nn.Identity, "logvar_head_type": lambda h: h[0]},
+        "Log-variance head",
+    ),
+    (
+        {"mu_head_type": torch.nn.Identity, "logvar_head_type": lambda h: h[:, :1]},
+        "same shape",
+    ),
+])
+def test_latent_rejects_invalid_graph_tensors(config, message):
+    with pytest.raises(ValueError, match=message):
+        _mean_latent(**config)(torch.ones(3, 2), torch.tensor([0, 0, 1]))
+
+
+@pytest.mark.parametrize("pooling_spec", [
+    [torch_geometric.nn.global_mean_pool],
+    [torch_geometric.nn.global_mean_pool, []],
+    [torch_geometric.nn.global_mean_pool, [], {}, None],
+])
+def test_latent_requires_full_pooling_triplets(pooling_spec):
+    with pytest.raises(ValueError, match="type, args, kwargs"):
+        _mean_latent(pooling_layers=[pooling_spec])
+
+    with pytest.raises(jsonschema.ValidationError):
+        GraphEmbeddingToLatent.from_config({
+            "pooling_layers": [pooling_spec],
+            "aggregate_pooling_type": lambda pooled: pooled[0],
+        })
+
+
+@pytest.mark.parametrize("options", [
+    {"pooling_layers": [[torch_geometric.nn.global_mean_pool, [], {"size": 1}]]},
+    {"aggregate_pooling_args": [2]},
+    {"aggregate_pooling_kwargs": {"scale": 2}},
+])
+def test_latent_rejects_unbound_args_for_plain_callable(options):
+    config = {
+        "pooling_layers": [[torch_geometric.nn.global_mean_pool, None, None]],
+        "aggregate_pooling_type": lambda pooled: pooled[0],
+    }
+    with pytest.raises(ValueError, match="Bind the arguments"):
+        GraphEmbeddingToLatent.from_config(config | options)
+
+
+def test_latent_accepts_bound_callable_configuration():
+    from functools import partial
+
+    def aggregate(pooled, scale):
+        return pooled[0] * scale
+
+    latent = GraphEmbeddingToLatent.from_config({
+        "pooling_layers": [[torch_geometric.nn.global_mean_pool, None, None]],
+        "aggregate_pooling_type": partial(aggregate, scale=2),
+    })
+    z, mu, logvar = latent(torch.tensor([[1.0, 2.0], [3.0, 4.0]]))
+    torch.testing.assert_close(z, torch.tensor([[4.0, 6.0]]))
+    assert mu is None and logvar is None

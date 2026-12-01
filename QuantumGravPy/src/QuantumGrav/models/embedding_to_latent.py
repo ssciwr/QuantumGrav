@@ -1,12 +1,45 @@
+from inspect import isclass
 from typing import Any, Callable, Sequence
-import torch
-from ..gnn_model import instantiate_type
-from .. import base
+
 import jsonschema
+import torch
+
+from .. import base
+from ..gnn_model import instantiate_type
+
+def _instantiate_component(
+    component: type | torch.nn.Module | Callable,
+    args: Sequence[Any] | None,
+    kwargs: dict[str, Any] | None,
+) -> torch.nn.Module:
+    if (args or kwargs) and not (
+        isinstance(component, torch.nn.Module)
+        or (isclass(component) and issubclass(component, torch.nn.Module))
+    ):
+        raise ValueError(
+            "Callable latent components require empty args and kwargs. "
+            "Bind the arguments to the callable or supply a configured module."
+        )
+    return instantiate_type(component, args, kwargs)
+
+
+def _validate_graph_tensor(value: Any, graph_count: int, stage: str) -> None:
+    if (
+        not isinstance(value, torch.Tensor)
+        or value.ndim != 2
+        or value.shape[0] != graph_count
+        or value.shape[1] == 0
+        or not value.is_floating_point()
+    ):
+        raise ValueError(
+            f"{stage} must return a floating tensor of shape [B, D] "
+            f"with B={graph_count} graphs and D > 0."
+        )
+
 
 class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
     """
-    Module that transforms graph-level embeddings into latent representations.
+    Module that transforms node-level embeddings into graph-level latent representations.
 
     This module operates after a GNN encoder has produced node-level embeddings.
     It performs mandatory pooling to obtain a graph-level vector, optionally
@@ -28,6 +61,9 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
     to propagate through the stochastic sampling step during training.
     """
 
+    # Opt in to receiving the encoder's batch assignments from GNNModel.
+    accepts_batch = True
+
     schema = {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "title": "LatentModule Configuration",
@@ -35,15 +71,16 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
         "properties": {
             "pooling_layers": {
                 "type": "array",
+                "minItems": 1,
                 "description": "MANDATORY: pooling layers are required because the latent operates on graph-level embeddings. Each entry is [type, args, kwargs].",
                 "items": {
                     "type": "array",
-                    "minItems": 1,
+                    "minItems": 3,
                     "maxItems": 3,
                     "items": [
-                        {"description": "Pooling type (class or module)"},
-                        {"type": "array", "items": {}},
-                        {"type": "object"}
+                        {"description": "Pooling module class, instance or callable"},
+                        {"type": ["array", "null"], "items": {}},
+                        {"type": ["object", "null"]}
                     ]
                 }
             },
@@ -100,22 +137,27 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
 
     def __init__(
         self,
-        pooling_layers: Sequence[tuple[type | torch.nn.Module, Sequence[Any] | None, dict[str, Any] | None]],
+        pooling_layers: Sequence[
+            tuple[type | torch.nn.Module | Callable, Sequence[Any] | None, dict[str, Any] | None]
+        ],
         aggregate_pooling_type: type | torch.nn.Module | Callable,
         aggregate_pooling_args: Sequence[Any] | None = None,
         aggregate_pooling_kwargs: dict[str, Any] | None = None,
-        bottleneck_type: type | torch.nn.Module | None = None,
+        bottleneck_type: type | torch.nn.Module | Callable | None = None,
         bottleneck_args: Sequence[Any] | None = None,
         bottleneck_kwargs: dict[str, Any] | None = None,
-        mu_head_type: type | torch.nn.Module | None = None,
+        mu_head_type: type | torch.nn.Module | Callable | None = None,
         mu_head_args: Sequence[Any] | None = None,
         mu_head_kwargs: dict[str, Any] | None = None,
-        logvar_head_type: type | torch.nn.Module | None = None,
+        logvar_head_type: type | torch.nn.Module | Callable | None = None,
         logvar_head_args: Sequence[Any] | None = None,
         logvar_head_kwargs: dict[str, Any] | None = None,
     ):
         """
-        Initialize a graph-embeddings-to-latent module.
+        Initialize a node-embeddings-to-latent module.
+
+        Plain callables receive only the runtime inputs for their stage. Bind
+        any additional arguments to the callable before providing it.
 
         Args:
             pooling_layers : Sequence[tuple[type | torch.nn.Module, Sequence[Any] | None, dict[str, Any] | None]]
@@ -157,20 +199,32 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
         # Pooling layers (required)
         if pooling_layers is None or len(pooling_layers) == 0:
             raise ValueError("LatentModule requires pooling_layers: latent operates on graph-level embeddings.")
-        self.pooling_layers = torch.nn.ModuleList(
-            [instantiate_type(pl_type, args, kwargs) for (pl_type, args, kwargs) in pooling_layers]
-        )
+        pools = []
+        for spec in pooling_layers:
+            if len(spec) != 3:
+                raise ValueError("Each pooling entry must contain (type, args, kwargs).")
+            pools.append(_instantiate_component(*spec))
+        self.pooling_layers = torch.nn.ModuleList(pools)
         if aggregate_pooling_type is None:
             raise ValueError("LatentModule requires aggregate_pooling_type; pooling is mandatory for graph-level latent vectors.")
-        self.aggregate_pooling = instantiate_type(
+        self.aggregate_pooling = _instantiate_component(
             aggregate_pooling_type,
             aggregate_pooling_args,
             aggregate_pooling_kwargs
         )
 
-        self.bottleneck = instantiate_type(bottleneck_type, bottleneck_args, bottleneck_kwargs) if bottleneck_type is not None else None
-        self.mu_head = instantiate_type(mu_head_type, mu_head_args, mu_head_kwargs) if mu_head_type is not None else None
-        self.logvar_head = instantiate_type(logvar_head_type, logvar_head_args, logvar_head_kwargs) if logvar_head_type is not None else None
+        self.bottleneck = (
+            _instantiate_component(bottleneck_type, bottleneck_args, bottleneck_kwargs)
+            if bottleneck_type is not None else None
+        )
+        self.mu_head = (
+            _instantiate_component(mu_head_type, mu_head_args, mu_head_kwargs)
+            if mu_head_type is not None else None
+        )
+        self.logvar_head = (
+            _instantiate_component(logvar_head_type, logvar_head_args, logvar_head_kwargs)
+            if logvar_head_type is not None else None
+        )
 
         # Consistency checks: forbid only one of mu_head/logvar_head
         if (self.mu_head is None) ^ (self.logvar_head is None):
@@ -180,66 +234,69 @@ class GraphEmbeddingToLatent(torch.nn.Module, base.Configurable):
             )
 
 
-    def forward(self, embeddings: torch.Tensor, batch: torch.Tensor | None = None) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
-        """
-        Args:
-            embeddings (torch.Tensor): Input tensor representing the graph-level embedding.
+    def forward(
+        self, embeddings: torch.Tensor, batch: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
+        """Return (z, mu, logvar) with one row per graph in ascending graph ID.
 
-        Returns:
-            tuple:
-                - z (torch.Tensor): Sampled latent vector (or h if no VAE heads are defined).
-                - mu (torch.Tensor | None): Mean vector of the latent distribution, or None.
-                - logvar (torch.Tensor | None): Log-variance vector of the latent distribution, or None.
+        Embeddings have shape [N, F]. Batch assigns each node to a graph,
+        starting at zero with contiguous graph IDs. Omit it for a single graph.
+        In deterministic mode, mu and logvar are both None.
         """
-        # pooling
-        pooled_embeddings = [
-                    pooling_op(embeddings, batch)
-                    for pooling_op in self.pooling_layers
-                ]
+        if (
+            not isinstance(embeddings, torch.Tensor)
+            or embeddings.ndim != 2
+            or embeddings.numel() == 0
+            or not embeddings.is_floating_point()
+        ):
+            raise ValueError("Node embeddings must be a nonempty floating tensor of shape [N, F].")
+
+        graph_count = 1
+        if batch is not None:
+            if (
+                not isinstance(batch, torch.Tensor)
+                or batch.shape != (embeddings.shape[0],)
+                or batch.dtype != torch.long
+                or batch.device != embeddings.device
+            ):
+                raise ValueError(
+                    "Batch must be a torch.long vector with one graph ID per node "
+                    "on the same device as the node embeddings."
+                )
+            graph_ids = torch.unique(batch, sorted=True)
+            graph_count = graph_ids.numel()
+            if graph_ids[0] != 0 or graph_ids[-1] != graph_count - 1:
+                raise ValueError("Batch must contain contiguous nonnegative graph IDs starting at zero.")
+
+        pooled_embeddings = []
+        for index, pooling_op in enumerate(self.pooling_layers):
+            pooled = pooling_op(embeddings, batch)
+            _validate_graph_tensor(pooled, graph_count, f"Pooling layer {index}")
+            pooled_embeddings.append(pooled)
 
         h = self.aggregate_pooling(pooled_embeddings)
+        _validate_graph_tensor(h, graph_count, "Pooling aggregation")
 
         if self.bottleneck is not None:
             h = self.bottleneck(h)
+            _validate_graph_tensor(h, graph_count, "Bottleneck")
 
         if self.mu_head is None or self.logvar_head is None:
             return h, None, None
 
-        # Reparameterization trick:
-        # Sample eps ~ N(0, I) and form z = mu + std * eps so that gradients
-        # can flow through mu and logvar during backpropagation.
-        
         mu = self.mu_head(h)
         logvar = self.logvar_head(h)
+        _validate_graph_tensor(mu, graph_count, "Mean head")
+        _validate_graph_tensor(logvar, graph_count, "Log-variance head")
+        if mu.shape != logvar.shape:
+            raise ValueError("Mean and log-variance heads must return tensors of the same shape.")
+
         std = torch.exp(0.5 * logvar)
         eps = torch.randn_like(std)
-        
         z = mu + eps * std
         return z, mu, logvar
 
-
     @classmethod
-    def from_config(cls, cfg: dict[str, Any]) -> "LatentModule":
+    def from_config(cls, cfg: dict[str, Any]) -> "GraphEmbeddingToLatent":
         jsonschema.validate(cfg, cls.schema)
-        b_type = cfg.get("bottleneck_type")
-        b_args = cfg.get("bottleneck_args")
-        b_kwargs = cfg.get("bottleneck_kwargs")
-        m_type = cfg.get("mu_head_type")
-        m_args = cfg.get("mu_head_args")
-        m_kwargs = cfg.get("mu_head_kwargs")
-        l_type = cfg.get("logvar_head_type")
-        l_args = cfg.get("logvar_head_args")
-        l_kwargs = cfg.get("logvar_head_kwargs")
-        pl = cfg.get("pooling_layers")
-        ag_type = cfg.get("aggregate_pooling_type")
-        ag_args = cfg.get("aggregate_pooling_args")
-        ag_kwargs = cfg.get("aggregate_pooling_kwargs")
-        return cls(
-            pooling_layers=pl,
-            aggregate_pooling_type=ag_type,
-            aggregate_pooling_args=ag_args,
-            aggregate_pooling_kwargs=ag_kwargs,
-            bottleneck_type=b_type, bottleneck_args=b_args, bottleneck_kwargs=b_kwargs,
-            mu_head_type=m_type, mu_head_args=m_args, mu_head_kwargs=m_kwargs,
-            logvar_head_type=l_type, logvar_head_args=l_args, logvar_head_kwargs=l_kwargs,
-        )
+        return cls(**cfg)
