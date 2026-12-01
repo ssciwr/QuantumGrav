@@ -44,6 +44,7 @@ class DefaultEvaluator:
         """
         model.eval()
         current_data = []
+        self.batch_graph_counts = []
 
         with torch.no_grad():
             for i, batch in enumerate(data_loader):
@@ -54,6 +55,7 @@ class DefaultEvaluator:
                     outputs = model(data.x, data.edge_index, data.batch)
                 loss = self.criterion(outputs, data)
                 current_data.append(loss)
+                self.batch_graph_counts.append(getattr(batch, "num_graphs", 1))
 
         return current_data
 

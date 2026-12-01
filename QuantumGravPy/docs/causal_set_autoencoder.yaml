@@ -1,6 +1,8 @@
 model:
   name: causal_set_autoencoder
   model_class: !pyobject QuantumGrav.models.CausalSetAutoencoder
+  config_version: 1
+  score_semantics: exact-cover-set-v1
   encoder:
     in_dim: 1
     out_dim: 4
@@ -17,6 +19,8 @@ model:
     bottleneck_args: [4, 4]
   decoder:
     gru_args: [4, 4]
+    gru_kwargs:
+      dtype: float32
     parent_logit_mlp_type: !pyobject torch.nn.Linear
     parent_logit_mlp_args: [8, 1]
 training:

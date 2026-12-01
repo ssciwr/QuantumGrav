@@ -1,6 +1,12 @@
 import yaml
 import copy
 import importlib
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from types import BuiltinFunctionType, FunctionType
+
+import torch
 from typing import Any, Tuple, Dict
 import numpy as np
 
@@ -276,6 +282,66 @@ def get_loader():
     loader.add_constructor("!pyobject", object_constructor)
     loader.add_constructor("!reference", reference_constructor)
     return loader
+
+
+class _RunConfigDumper(yaml.SafeDumper):
+    """Emit the same named components accepted by get_loader."""
+
+
+def _represent_component(dumper, value):
+    module_name = value.__module__
+    name = value.__name__
+    if (
+        not module_name
+        or module_name == "__main__"
+        or getattr(importlib.import_module(module_name), name, None) is not value
+    ):
+        raise ValueError(f"{value!r} must be a named, importable class or function.")
+    return dumper.represent_scalar("!pyobject", f"{module_name}.{name}")
+
+
+for _component_type in (type, FunctionType, BuiltinFunctionType):
+    _RunConfigDumper.add_multi_representer(_component_type, _represent_component)
+_RunConfigDumper.add_multi_representer(Path, lambda dumper, value: dumper.represent_str(str(value)))
+_RunConfigDumper.add_representer(torch.device, lambda dumper, value: dumper.represent_str(str(value)))
+_RunConfigDumper.add_representer(
+    torch.dtype, lambda dumper, value: dumper.represent_scalar("!pyobject", str(value))
+)
+
+
+def dump_run_config(config: dict) -> str:
+    """Serialize a run configuration with importable named components."""
+    try:
+        return yaml.dump(config, Dumper=_RunConfigDumper, sort_keys=False)
+    except yaml.representer.RepresenterError as exc:
+        raise ValueError(
+            "Cannot save this configuration. Replace live components with importable "
+            "classes or functions and explicit constructor arguments."
+        ) from exc
+
+
+def write_run_file(path: Path, write) -> None:
+    """Flush and atomically replace a run artifact."""
+    with NamedTemporaryFile(dir=path.parent, delete=False) as stream:
+        pending = Path(stream.name)
+        try:
+            write(stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            pending.replace(path)
+        finally:
+            pending.unlink(missing_ok=True)
+    if os.name == "posix":
+        directory = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def write_run_config(path: Path, contents: str) -> None:
+    """Write the UTF-8 YAML representation of a run artifact."""
+    write_run_file(path, lambda stream: stream.write(contents.encode("utf-8")))
 
 
 def convert_to_pyobject_tags(config: Dict[str, Any]) -> Dict[str, Any]:

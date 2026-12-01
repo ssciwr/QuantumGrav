@@ -4,11 +4,15 @@ from typing import Callable, Any, Tuple
 import numpy as np
 from pathlib import Path
 import logging
+import os
 import tqdm
 import yaml
 from datetime import datetime
 
+from .config_utils import dump_run_config, write_run_config
 from .evaluate import DefaultValidator, DefaultTester
+from .models.causal_set_autoencoder import CausalSetAutoencoder, evaluate_graph_nll
+from .reconstruction_data import MATRIX_ORIENTATION, RECONSTRUCTION_SCHEMA, ReconstructionDataset
 from . import gnn_model
 
 import torch
@@ -30,6 +34,8 @@ class Trainer:
         early_stopping: Callable[[Collection[Any] | torch.Tensor], bool] | None = None,
         validator: DefaultValidator | None = None,
         tester: DefaultTester | None = None,
+        *,
+        run_path: str | Path | None = None,
     ):
         """Initialize the trainer.
 
@@ -40,6 +46,7 @@ class Trainer:
             early_stopping (Callable[[Collection[Any]], bool] | None, optional): A function for early stopping. Defaults to None.
             validator (DefaultValidator | None, optional): A validator for model evaluation. Defaults to None.
             tester (DefaultTester | None, optional): A tester for model evaluation. Defaults to None.
+            run_path: Existing run directory for checkpoint loading and testing.
 
         Raises:
             ValueError: If the configuration is invalid.
@@ -52,7 +59,16 @@ class Trainer:
                 "Configuration must contain 'training', 'model', 'validation' and 'testing' sections."
             )
 
-        self.config = config
+        self.config = dict(config)
+        self.model_config = dict(config["model"])
+        self.model_class = self.model_config.pop("model_class", gnn_model.GNNModel)
+        self.is_reconstruction_run = issubclass(self.model_class, CausalSetAutoencoder)
+        if self.is_reconstruction_run:
+            self.model_config = self.model_class.versioned_config(self.model_config)
+            self.config["model"] = {**self.model_config, "model_class": self.model_class}
+            self.config["objective"] = criterion
+            if apply_model is not None:
+                self.config["apply_model"] = apply_model
         self.logger = logging.getLogger(__name__)
         self.logger.setLevel(config.get("log_level", logging.INFO))
         self.logger.info("Initializing Trainer instance")
@@ -75,16 +91,33 @@ class Trainer:
 
         # date and time of run:
         run_date = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
-        self.data_path = (
-            Path(self.config["training"]["path"])
-            / f"{config['model'].get('name', 'run')}_{run_date}"
-        )
-
-        if not self.data_path.exists():
-            self.data_path.mkdir(parents=True)
+        if run_path is None:
+            self.data_path = (
+                Path(self.config["training"]["path"])
+                / f"{config['model'].get('name', 'run')}_{run_date}"
+            )
+            if self.is_reconstruction_run:
+                # A run created in the same second must not inherit another's selection.
+                self.data_path.parent.mkdir(parents=True, exist_ok=True)
+                stem = self.data_path
+                suffix = 0
+                while True:
+                    try:
+                        self.data_path.mkdir()
+                        break
+                    except FileExistsError:
+                        suffix += 1
+                        self.data_path = stem.with_name(f"{stem.name}_{suffix}")
+            else:
+                self.data_path.mkdir(parents=True, exist_ok=True)
+        else:
+            self.data_path = Path(run_path)
+            if not (self.data_path / "config.yaml").is_file():
+                raise FileNotFoundError(f"No saved run config in {self.data_path}.")
         self.logger.info(f"Data path set to: {self.data_path}")
 
         self.checkpoint_path = self.data_path / "model_checkpoints"
+        self.selection_path = self.data_path / "selected_checkpoint.yaml"
         self.checkpoint_at = config["training"].get("checkpoint_at", None)
         self.latest_checkpoint = None
         # training and evaluation functions
@@ -93,11 +126,74 @@ class Trainer:
         self.model = None
         self.optimizer = None
 
-        with open(self.data_path / "config.yaml", "w") as f:
-            yaml.dump(self.config, f)
+        if run_path is None:
+            self._write_run_config()
 
         self.logger.info("Trainer initialized")
         self.logger.debug(f"Configuration: {self.config}")
+
+    def _write_run_config(self) -> None:
+        try:
+            contents = dump_run_config(self.config)
+        except ValueError:
+            if self.is_reconstruction_run:
+                raise
+            # Keep supporting legacy GNN configs that contain Python objects.
+            contents = yaml.dump(self.config)
+        write_run_config(self.data_path / "config.yaml", contents)
+
+    def _record_reconstruction_data(self, train_loader, val_loader) -> None:
+        data_configs = dict(self.config.get("data", {}))
+        for split, loader in (("training", train_loader), ("validation", val_loader)):
+            dataset = getattr(loader, "dataset", None)
+            while isinstance(dataset, torch.utils.data.Subset):
+                dataset = dataset.dataset
+            if isinstance(dataset, ReconstructionDataset):
+                data_configs[split] = {
+                    "dataset_class": ReconstructionDataset,
+                    "schema": RECONSTRUCTION_SCHEMA,
+                    "matrix_orientation": MATRIX_ORIENTATION,
+                    "ordering": "topological-stored-row-tiebreak",
+                    "target": "cover-links",
+                    "node_features": list(dataset.node_features),
+                    "encoder_connectivity": dataset.encoder_connectivity,
+                    "float_type": dataset.float_type,
+                }
+        self.config["data"] = data_configs
+        self._write_run_config()
+
+    def record_selected_checkpoint(self, path: str | Path) -> None:
+        """Persist an explicit model selection relative to the run directory."""
+        path = Path(path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Selected checkpoint does not exist: {path}")
+        selection = {"checkpoint": os.path.relpath(path, self.data_path)}
+        write_run_config(self.selection_path, dump_run_config(selection))
+
+    def _load_model(self, path: Path) -> None:
+        self.model = self.model_class.load(path, self.model_config, device=self.device)
+        # Replacing the model invalidates any optimizer tied to the old parameters.
+        self.optimizer = None
+
+    def _select_reconstruction_checkpoint(self, validation_result) -> None:
+        if (
+            self.early_stopping is not None
+            or getattr(self.validator, "criterion", None) is not evaluate_graph_nll
+        ):
+            return
+
+        counts = self.validator.batch_graph_counts
+        if not counts:
+            return
+        mean_nll = sum(
+            float(loss) * count for loss, count in zip(validation_result, counts, strict=True)
+        )
+        mean_nll /= sum(counts)
+        if np.isfinite(mean_nll) and (self.best_score is None or mean_nll < self.best_score):
+            path = self.save_checkpoint(name_addition=f"_{self.epoch}_current_best")
+            self.record_selected_checkpoint(path)
+            self.best_score = mean_nll
+            self.best_epoch = self.epoch
 
     def initialize_model(self) -> Any:
         """Initialize the model for training.
@@ -107,9 +203,7 @@ class Trainer:
         """
         if self.model is not None:
             return self.model
-        model_config = self.config["model"].copy()
-        model_class = model_config.pop("model_class", gnn_model.GNNModel)
-        model = model_class.from_config(model_config)
+        model = self.model_class.from_config(self.model_config)
         model = model.to(self.device)
         self.model = model
         self.logger.info("Model initialized to device: {}".format(self.device))
@@ -337,12 +431,20 @@ class Trainer:
             self.save_checkpoint()
 
         if self.early_stopping is not None:
-            if self.early_stopping(eval_data):
+            should_stop = self.early_stopping(eval_data)
+            if self.is_reconstruction_run and self.validator is not None:
+                explicit_path = getattr(self.early_stopping, "best_checkpoint_path", None)
+                if explicit_path is not None:
+                    self.record_selected_checkpoint(explicit_path)
+                elif self.early_stopping.found_better_model:
+                    path = self.save_checkpoint(name_addition=f"_{self.epoch}_current_best")
+                    self.record_selected_checkpoint(path)
+            if should_stop:
                 self.logger.debug(f"Early stopping at epoch {self.epoch}.")
                 self.save_checkpoint(name_addition=f"_{self.epoch}_early_stopping")
                 return True
 
-            if self.early_stopping.found_better_model:
+            if not self.is_reconstruction_run and self.early_stopping.found_better_model:
                 self.logger.debug(f"Found better model at epoch {self.epoch}.")
                 self.save_checkpoint(name_addition=f"_{self.epoch}_current_best")
                 # not returning true because this is not the end of training
@@ -371,6 +473,8 @@ class Trainer:
         num_epochs = self.config["training"]["num_epochs"]
 
         self.model = self.initialize_model()
+        if self.is_reconstruction_run:
+            self._record_reconstruction_data(train_loader, val_loader)
 
         optimizer = self.initialize_optimizer()
 
@@ -402,6 +506,8 @@ class Trainer:
             # evaluation run on validation set
             if self.validator is not None:
                 validation_result = self.validator.validate(self.model, val_loader)
+                if self.is_reconstruction_run:
+                    self._select_reconstruction_checkpoint(validation_result)
                 self.validator.report(validation_result)
 
                 # integrate Optuna here for hyperparameter tuning
@@ -427,6 +533,8 @@ class Trainer:
 
         outpath = self.data_path / f"final_model_epoch={self.epoch}.pt"
         self.model.save(outpath)
+        if self.is_reconstruction_run and self.validator is None and not self.selection_path.exists():
+            self.record_selected_checkpoint(outpath)
 
         return total_training_data, self.validator.data if self.validator else []
 
@@ -437,7 +545,8 @@ class Trainer:
 
         Args:
             test_loader (DataLoader): The data loader for the test set.
-            model_name_addition (str): An optional string to append to the checkpoint filename.
+            model_name_addition (str): Filename filter for legacy GNN runs. Reconstruction
+                runs use their persisted checkpoint selection.
         Raises:
             RuntimeError: If the model is not initialized.
             RuntimeError: If the test data is not available.
@@ -446,27 +555,30 @@ class Trainer:
             Collection[Any]: A collection of test results that can be scalars, tensors, lists, dictionaries or any other data type that the tester might return.
         """
         self.logger.info("Starting testing process.")
-        # get the best model again
+        if self.is_reconstruction_run:
+            if not self.selection_path.is_file():
+                raise RuntimeError(
+                    f"No selected reconstruction checkpoint recorded in {self.data_path}. "
+                    "Use evaluate_graph_nll for validation or record an explicit checkpoint."
+                )
+            selection = yaml.safe_load(self.selection_path.read_text())
+            if not isinstance(selection, dict) or not isinstance(selection.get("checkpoint"), str):
+                raise ValueError(f"Invalid reconstruction checkpoint selection in {self.selection_path}.")
+            selected = self.data_path / selection["checkpoint"]
+        else:
+            saved_models = [
+                f
+                for f in Path(self.checkpoint_path).iterdir()
+                if f.is_file() and model_name_addition in str(f)
+            ]
+            if not saved_models:
+                raise RuntimeError(
+                    f"No model with the name addition '{model_name_addition}' found, did training work?"
+                )
+            selected = max(saved_models, key=lambda f: f.stat().st_mtime)
 
-        saved_models = [
-            f
-            for f in Path(self.checkpoint_path).iterdir()
-            if f.is_file() and model_name_addition in str(f)
-        ]
-
-        if len(saved_models) == 0:
-            raise RuntimeError(
-                f"No model with the name addition '{model_name_addition}' found, did training work?"
-            )
-
-        # get the latest of the best models
-        best_of_the_best = max(saved_models, key=lambda f: f.stat().st_mtime)
-
-        self.logger.info(f"loading best model found: {str(best_of_the_best)}")
-
-        self.model = gnn_model.GNNModel.load(
-            best_of_the_best, self.config["model"], device=self.device
-        )
+        self.logger.info("Loading selected model: %s", selected)
+        self._load_model(selected)
         self.model.eval()
         if self.tester is None:
             raise RuntimeError("Tester must be initialized before testing.")
@@ -476,7 +588,7 @@ class Trainer:
         self.save_checkpoint(name_addition="best_model_found")
         return self.tester.data
 
-    def save_checkpoint(self, name_addition: str = ""):
+    def save_checkpoint(self, name_addition: str = "") -> Path:
         """Save model checkpoint.
 
         Raises:
@@ -496,8 +608,9 @@ class Trainer:
             outpath.parent.mkdir(parents=True, exist_ok=True)
             self.logger.debug(f"Created directory {outpath.parent} for checkpoint.")
 
-        self.latest_checkpoint = outpath
         self.model.save(outpath)
+        self.latest_checkpoint = outpath
+        return outpath
 
     def load_checkpoint(self, name_addition: str = "") -> None:
         """Load model checkpoint to the device given
@@ -509,7 +622,7 @@ class Trainer:
             RuntimeError: If the model is not initialized.
         """
 
-        if self.model is None:
+        if not self.is_reconstruction_run and self.model is None:
             raise RuntimeError("Model must be initialized before loading checkpoint.")
 
         if Path(self.checkpoint_path).exists() is False:
@@ -524,7 +637,4 @@ class Trainer:
         if not loadpath.exists():
             raise FileNotFoundError(f"Checkpoint file {loadpath} does not exist.")
 
-        self.model = gnn_model.GNNModel.load(
-            loadpath,
-            self.config["model"],
-        )
+        self._load_model(loadpath)

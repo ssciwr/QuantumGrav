@@ -687,6 +687,54 @@ skips optimizer updates for batches consisting entirely of singletons.
 `model.reconstruct(x, edge_index, batch=assignment, atom_count=counts)`
 samples in evaluation mode using PyTorch's RNG and takes only encoder inputs
 and graph sizes. Each reconstruction returns sparse cover links and optional
-node features in the decoder's topological index order. Final training output
-includes a model weights file. The held-out evaluator example works directly
-with the trained model.
+node features in the decoder's topological index order.
+
+The trainer saves each autoencoder snapshot as one `.pt` file containing a
+tensor-only state dictionary and versioned YAML constructor settings.
+`CausalSetAutoencoder.load(path, device="cpu")` rebuilds the model and checks
+all state keys and tensor shapes. Use named, importable classes or functions
+with explicit constructor arguments in saved model configurations. Live
+components can be used to construct and score a model in memory. To save that
+architecture, express the components in a config passed to
+`CausalSetAutoencoder.from_config`. GRU settings accept PyTorch floating dtype
+names such as `float32` and `torch.float64`. Set the rest of the model and the
+encoder input to a matching dtype for scoring.
+
+The run's `config.yaml` loads through `get_loader()` and records the model,
+objective, and the schema and ordering for reconstruction datasets supplied
+during training. `selected_checkpoint.yaml` records the relative path of the
+checkpoint with the lowest mean held-out graph NLL. Each graph contributes
+equally, including graphs in a smaller last batch. An early-stopping selector
+can provide a `best_checkpoint_path` or indicate an improvement through
+`found_better_model`. For a custom metric, you can also call
+`trainer.record_selected_checkpoint(path)`. A run without a validator uses
+the final checkpoint as its fallback.
+
+To test a completed run in a new process, load its configuration and pass the
+existing run directory to the trainer.
+
+```python
+from pathlib import Path
+
+from QuantumGrav import DefaultTester
+
+run = Path("runs/your_run")
+with (run / "config.yaml").open() as stream:
+    config = yaml.load(stream, Loader=get_loader())
+config["training"]["device"] = "cpu"
+trainer = Trainer(
+    config,
+    config["objective"],
+    apply_model=config["apply_model"],
+    tester=DefaultTester("cpu", evaluate_graph_nll, apply_autoencoder_score),
+    run_path=run,
+)
+reports = trainer.run_test(test_loader)
+```
+
+Constructor version 1 records the scoring semantics as `exact-cover-set-v1`.
+The loader rejects legacy autoencoder snapshots without versioned constructor
+settings. Scores from the former soft-suppression decoder are incompatible with
+exact cover-set probabilities, even when architectures share tensor shapes.
+These checkpoints are model snapshots for evaluation and inference. They
+contain weights and constructor settings, with no training continuation state.

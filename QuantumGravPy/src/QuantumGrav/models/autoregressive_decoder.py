@@ -5,7 +5,7 @@ from pathlib import Path
 import logging
 import torch
 from ..gnn_model import instantiate_type
-from .node_update_GRU import NodeUpdateGRU
+from .node_update_GRU import NodeUpdateGRU, gru_config_for_validation
 from .. import base
 import logging
 #
@@ -240,11 +240,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         self.gru_pooling_mlp_args = gru_pooling_mlp_args
         self.gru_pooling_mlp_kwargs = gru_pooling_mlp_kwargs
 
-        self.parent_logit_mlp_type = parent_logit_mlp_type
+        object.__setattr__(self, "parent_logit_mlp_type", parent_logit_mlp_type)
         self.parent_logit_mlp_args = parent_logit_mlp_args
         self.parent_logit_mlp_kwargs = parent_logit_mlp_kwargs
 
-        self.decoder_init_type = decoder_init_type
+        object.__setattr__(self, "decoder_init_type", decoder_init_type)
         self.decoder_init_args = decoder_init_args
         self.decoder_init_kwargs = decoder_init_kwargs
 
@@ -255,7 +255,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             )
         self.ancestor_suppression_strength = ancestor_suppression_strength
 
-        self.node_feature_decoder_type = node_feature_decoder_type
+        object.__setattr__(self, "node_feature_decoder_type", node_feature_decoder_type)
         self.node_feature_decoder_args = node_feature_decoder_args
         self.node_feature_decoder_kwargs = node_feature_decoder_kwargs
 
@@ -582,7 +582,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         The config must satisfy the class schema. This method validates the
         config using jsonschema before constructing the decoder.
         """
-        jsonschema.validate(instance=config, schema=cls.schema)
+        jsonschema.validate(instance=gru_config_for_validation(config), schema=cls.schema)
 
         pl_type  = config["parent_logit_mlp_type"]
         pl_args  = config.get("parent_logit_mlp_args", None)
@@ -632,8 +632,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
 
     @classmethod
     def load(cls, path: str | Path, config: dict, device=torch.device("cpu")) -> "AutoregressiveDecoder":
-        """Load decoder from state_dict + external config."""
+        """Restore standalone weights using the supplied config and current exact semantics.
+
+        Use a versioned CausalSetAutoencoder checkpoint to verify score semantics.
+        """
         model = cls.from_config(config).to(device)
-        state = torch.load(path, map_location=device)
+        state = torch.load(path, map_location=device, weights_only=True)
         model.load_state_dict(state)
         return model

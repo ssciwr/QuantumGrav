@@ -9,6 +9,30 @@ from typing import Any, Callable
 from pathlib import Path
 from jsonschema import validate
 
+
+def normalize_gru_kwargs(kwargs: dict[str, Any] | None) -> dict[str, Any]:
+    """Accept PyTorch floating dtype names in GRU configurations."""
+    kwargs = dict(kwargs or {})
+    dtype = kwargs.get("dtype")
+    if isinstance(dtype, str):
+        dtype = getattr(torch, dtype.removeprefix("torch."), None)
+        if not isinstance(dtype, torch.dtype) or not dtype.is_floating_point:
+            raise ValueError(f"Unknown floating-point GRU dtype {kwargs['dtype']!r}.")
+        kwargs["dtype"] = dtype
+    return kwargs
+
+
+def gru_config_for_validation(config: dict[str, Any]) -> dict[str, Any]:
+    """Express Python dtype/device objects in the config schema's string form."""
+    if "gru_kwargs" not in config or not isinstance(config["gru_kwargs"], dict):
+        return config
+    kwargs = {
+        key: str(value) if isinstance(value, (torch.dtype, torch.device)) else value
+        for key, value in config["gru_kwargs"].items()
+    }
+    return {**config, "gru_kwargs": kwargs}
+
+
 class NodeUpdateGRU(torch.nn.Module, base.Configurable):
     """
     Node-state update module for autoregressive graph decoding.
@@ -129,7 +153,7 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         super(NodeUpdateGRU, self).__init__()
 
         self.gru_args = gru_args
-        self.gru_kwargs = gru_kwargs
+        self.gru_kwargs = normalize_gru_kwargs(gru_kwargs)
 
         if aggregation_method not in self.aggregation_methods:
             raise ValueError(f"NodeUpdateGRU: unknown aggregation_method {aggregation_method!r}.")
@@ -183,7 +207,7 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
         # GRU
         self.gru = torch.nn.GRUCell(
             *gru_args,
-            **(gru_kwargs if gru_kwargs is not None else {})
+            **self.gru_kwargs
         )
 
     def aggregate(
@@ -222,7 +246,7 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
 
     @classmethod
     def from_config(cls, config: dict[str, Any]) -> "NodeUpdateGRU":
-        validate(config, cls.schema)
+        validate(gru_config_for_validation(config), cls.schema)
         return cls(
             gru_args=config.get("gru_args", []),
             gru_kwargs=config.get("gru_kwargs", {}),
@@ -251,7 +275,7 @@ class NodeUpdateGRU(torch.nn.Module, base.Configurable):
     @classmethod
     def load(cls, path: str | Path, device: torch.device = torch.device("cpu")) -> "NodeUpdateGRU":
         """Load NodeUpdateGRU from a file."""
-        modeldata = torch.load(path, weights_only=False)
+        modeldata = torch.load(path, map_location=device, weights_only=False)
         model = cls.from_config(modeldata["config"]).to(device)
         model.load_state_dict(modeldata["state_dict"])
         return model
