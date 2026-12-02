@@ -16,6 +16,7 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0009](experiments/E0009/result.md) | Promoted one additional encoder message pass | 0.8228561 | 0 | [Cleared](reviews/batch-02.md) |
 | [E0010](experiments/E0010/result.md) | Birth-dependent cutoff regressed | 0.8208190 | 1 | [Cleared](reviews/batch-02.md) |
 | [E0011](experiments/E0011/result.md) | Promoted 60-epoch continuation of E0009 | 0.8319997 | 0 | Pending, 1 of 5 |
+| [E0012](experiments/E0012/result.md) | Parameter-matched node-local encoder trailed the neighbor path | 0.8142585 | 1 | Pending, 2 of 5 |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0011, with seed 7 at continuation epoch 60 and threshold 0.48, and seed 17 at continuation epoch 52 and threshold 0.53. Its external manifest and checkpoint digests are recorded in the E0011 report.
 
