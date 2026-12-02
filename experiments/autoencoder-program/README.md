@@ -15,8 +15,9 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0008](experiments/E0008/result.md) | Generated-prefix mixture missed promotion after checkpoint-selection repair | 0.8088606 | 2 | [Cleared](reviews/batch-02.md) |
 | [E0009](experiments/E0009/result.md) | Promoted one additional encoder message pass | 0.8228561 | 0 | [Cleared](reviews/batch-02.md) |
 | [E0010](experiments/E0010/result.md) | Birth-dependent cutoff regressed | 0.8208190 | 1 | [Cleared](reviews/batch-02.md) |
+| [E0011](experiments/E0011/result.md) | Promoted 60-epoch continuation of E0009 | 0.8319997 | 0 | Pending, 1 of 5 |
 
-The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0009, with seed 7 at epoch 60 and seed 17 at epoch 59, both at threshold 0.53. Its external manifest and checkpoint digests are recorded in the E0009 report.
+The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0011, with seed 7 at continuation epoch 60 and threshold 0.48, and seed 17 at continuation epoch 52 and threshold 0.53. Its external manifest and checkpoint digests are recorded in the E0011 report.
 
 The verified external archive for B0000 is `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/B0000/attempt-01/`. The `artifact-manifest.json` digest is `542ab36f524cd1fb6c9e522b903159f08bf0e2a17653dee626ea502f4cc7d036`. The [registered handoff](B0000-plan.md) records the protocol and reference targets. Use Git history for record publication commits.
 
