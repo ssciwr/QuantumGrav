@@ -5,11 +5,11 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | Record | Decision | Development F1 | Consecutive valid non-improvements | Review batch |
 | --- | --- | ---: | ---: | --- |
 | [B0000](baseline/README.md) | Reproduced and locked the initial nonlinear reference | 0.7568212 | 0 | Baseline outside the count |
-| [E0001](experiments/E0001/result.md) | Score-ordered parent selection regressed | 0.7426716 | 1 | Pending, 1 of 5 |
-| [E0002](experiments/E0002/result.md) | Promoted joint encoder and scorer refinement | 0.7784065 | 0 | Pending, 2 of 5 |
-| [E0003](experiments/E0003/result.md) | Promoted additional refinement with the omitted-negative penalty. Penalty attribution remains uncertain | 0.7907691 | 0 | Pending, 3 of 5 |
-| [E0004](experiments/E0004/result.md) | Promoted birth-gap candidate. The feature's contribution remains uncertain | 0.7973998 | 0 | Pending, 4 of 5 |
-| [E0005](experiments/E0005/result.md) | Code-predicted count cap regressed | 0.7619467 | 1 | Review required before E0006 |
+| [E0001](experiments/E0001/result.md) | Score-ordered parent selection regressed | 0.7426716 | 1 | [Cleared](reviews/batch-01.md) |
+| [E0002](experiments/E0002/result.md) | Promoted joint encoder and scorer refinement | 0.7784065 | 0 | [Cleared](reviews/batch-01.md) |
+| [E0003](experiments/E0003/result.md) | Promoted additional refinement with the omitted-negative penalty. Penalty attribution remains uncertain | 0.7907691 | 0 | [Cleared](reviews/batch-01.md) |
+| [E0004](experiments/E0004/result.md) | Promoted birth-gap candidate. The feature's contribution remains uncertain | 0.7973998 | 0 | [Cleared](reviews/batch-01.md) |
+| [E0005](experiments/E0005/result.md) | Code-predicted count cap regressed | 0.7619467 | 1 | [Cleared](reviews/batch-01.md) |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0004, with seed 7 at epoch 60 and threshold 0.40, and seed 17 at epoch 58 and threshold 0.45. Its external manifest and checkpoint digests are recorded in the E0004 report.
 
