@@ -5,6 +5,7 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | Record | Decision | Development F1 | Consecutive valid non-improvements | Review batch |
 | --- | --- | ---: | ---: | --- |
 | [B0000](baseline/README.md) | Reproduced and locked the initial nonlinear reference | 0.7568212 | 0 | Baseline outside the count |
+| [E0001](experiments/E0001/result.md) | Score-ordered parent selection regressed | 0.7426716 | 1 | Pending, 1 of 5 |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. The current incumbent is B0000 with seed 7 at epoch 120 and threshold 0.44, and seed 17 at epoch 118 and threshold 0.50.
 
