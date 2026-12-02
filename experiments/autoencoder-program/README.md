@@ -15,11 +15,11 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0008](experiments/E0008/result.md) | Generated-prefix mixture missed promotion after checkpoint-selection repair | 0.8088606 | 2 | [Cleared](reviews/batch-02.md) |
 | [E0009](experiments/E0009/result.md) | Promoted one additional encoder message pass | 0.8228561 | 0 | [Cleared](reviews/batch-02.md) |
 | [E0010](experiments/E0010/result.md) | Birth-dependent cutoff regressed | 0.8208190 | 1 | [Cleared](reviews/batch-02.md) |
-| [E0011](experiments/E0011/result.md) | Promoted 60-epoch continuation of E0009 | 0.8319997 | 0 | Pending, 1 of 5 |
-| [E0012](experiments/E0012/result.md) | Parameter-matched node-local encoder trailed the neighbor path | 0.8142585 | 1 | Pending, 2 of 5 |
-| [E0013](experiments/E0013/result.md) | Soft F1 penalty missed promotion and trailed continuation | 0.8346054 | 2 | Pending, 3 of 5 |
-| [E0014](experiments/E0014/result.md) | Lower-rate continuation missed promotion and trailed standard rate | 0.8348804 | 3 | Pending, 4 of 5 |
-| [E0015](experiments/E0015/result.md) | Learned neighbor weighting missed promotion | 0.8352235 | 4 | Review required before E0016 |
+| [E0011](experiments/E0011/result.md) | Promoted 60-epoch continuation of E0009 | 0.8319997 | 0 | [Cleared](reviews/batch-03.md) |
+| [E0012](experiments/E0012/result.md) | Parameter-matched node-local encoder trailed the neighbor path | 0.8142585 | 1 | [Cleared](reviews/batch-03.md) |
+| [E0013](experiments/E0013/result.md) | Soft F1 penalty missed promotion and trailed continuation | 0.8346054 | 2 | [Cleared](reviews/batch-03.md) |
+| [E0014](experiments/E0014/result.md) | Lower-rate continuation missed promotion and trailed standard rate | 0.8348804 | 3 | [Cleared](reviews/batch-03.md) |
+| [E0015](experiments/E0015/result.md) | Learned neighbor weighting missed promotion | 0.8352235 | 4 | [Cleared](reviews/batch-03.md) |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0011, with seed 7 at continuation epoch 60 and threshold 0.48, and seed 17 at continuation epoch 52 and threshold 0.53. Its external manifest and checkpoint digests are recorded in the E0011 report.
 
