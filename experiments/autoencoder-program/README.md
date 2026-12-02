@@ -12,6 +12,7 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0005](experiments/E0005/result.md) | Code-predicted count cap regressed | 0.7619467 | 1 | [Cleared](reviews/batch-01.md) |
 | [E0006](experiments/E0006/result.md) | Promoted 60-epoch continuation of E0004 | 0.8043346 | 0 | Pending, 1 of 5 |
 | [E0007](experiments/E0007/result.md) | Standard-loss path missed promotion at matched planned budget | 0.8014836 | 1 | Pending, 2 of 5 |
+| [E0008](experiments/E0008/result.md) | Generated-prefix mixture missed promotion after checkpoint-selection repair | 0.8088606 | 2 | Pending, 3 of 5 |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0006, with seed 7 at continuation epoch 57 and threshold 0.41, and seed 17 at continuation epoch 58 and threshold 0.43. Its external manifest and checkpoint digests are recorded in the E0006 report.
 
