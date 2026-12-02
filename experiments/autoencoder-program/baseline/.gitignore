@@ -1,0 +1,7 @@
+/preflight/
+/replay/
+/b0000-local.tar.gz
+*.pt
+!/results/*/*/settings.json
+!/results/*/*/learning_curve.csv
+/restore.*/
