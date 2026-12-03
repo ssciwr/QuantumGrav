@@ -16,7 +16,7 @@ Looks are 48 updates apart. The first 720 looks reproduce E0042's trajectory bit
 
 **Two factors.** Against the incumbent, the promotion covers two factors: the third pass and the doubled budget. E0044's first 34,560 updates are E0042's trajectory, so the descriptive contrast against E0042 is a pure budget doubling with the third pass present: +0.005820 [0.003162, 0.008432], with both seeds positive.
 
-Without the third pass, the same budget doubling gave +0.002266 [−0.001147, 0.005656] in E0041. The extra capacity therefore appears to raise the F1 plateau that E0041 hit at about 50,000–60,000 updates. This is not a formal interaction test. E0041 and E0044 extend different trajectories, so the difference between their budget effects is descriptive.
+Without the third pass, the same budget doubling gave +0.002266 [−0.001147, 0.005656] in E0041. E0038, E0041, E0042 and E0044 form a 2×2 design on the same graphs, seeds, pool and batch sequence. At 69,120 updates the third pass gains +0.005540 [0.002175, 0.009007] over E0041, with both seeds positive. The interaction (budget effect with the third pass minus without it) is +0.003554 [−0.000233, 0.007291]. These contrasts were not registered and are descriptive. The three-pass model sits higher at 69,120 updates. Whether the third pass makes extra budget more valuable is unresolved.
 
 **Cross-fitted cutoffs.** The gain holds under threshold-only cross-fitting with checkpoints fixed:
 
@@ -25,7 +25,7 @@ Without the third pass, the same budget doubling gave +0.002266 [−0.001147, 0.
 | Split-half | +0.008952 | [0.005624, 0.012341] |
 | Leave-one-out | +0.006979 | [0.003673, 0.010246] |
 
-**Curves.** The descriptive free-F1 curves at E0038's locked cutoffs peaked at 0.90934 for seed 7 raw (look 1,284) and 0.91293 for seed 17 EMA (look 1,404). The raw curves dip by the last look, and the EMA curves stay flat near their peak. EMA minus own raw was +0.0000784 [−0.001468, 0.001710].
+**Curves.** The descriptive free-F1 curves at E0038's locked cutoffs peaked at 0.90934 for seed 7 raw (look 1,284) and 0.91293 for seed 17 EMA (look 1,404). The last raw points sit below the single-point peaks, but all four curves still rise slowly over looks 960–1,440, by about 0.0007–0.0023 per 10,000 updates. EMA minus own raw was +0.0000784 [−0.001468, 0.001710].
 
 **Third-pass norm.** The norm kept growing more slowly to 3.80 and 4.04, against 3.23 and 3.40 at 34,560 updates in E0042.
 

@@ -13,7 +13,7 @@
 
 The EMA secondary is stronger than the primary. EMA − E0038 raw was +0.004078 [0.001034, 0.007096], positive in both seeds. EMA − own raw was +0.002092 [0.000410, 0.003787]. Under split-half cutoff cross-fitting, EMA − E0038 raw reached +0.005658 [0.002721, 0.008556]. The registered primary is the raw arm, and the EMA secondaries stay descriptive, so they do not qualify the record. They suggest the third pass carries a real but small gain that EMA averaging makes visible.
 
-**Development NLL.** The third pass lowered raw development NLL by about 1.2–2 nats at matched looks. The free-F1 gain was much smaller.
+**Development NLL.** The third pass lowered raw development NLL by 0.6–2.0 nats in the median over looks 600–720 and by about 1.2 nats over looks 1,320–1,440. The free-F1 gain was much smaller.
 
 | Seed | Raw NLL median, looks 1,320–1,440: E0042 / E0038 | Raw NLL minimum: E0042 / E0038 |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ The [plan](plan.md) was pushed at launch commit `0b71867`, SHA-256 `b5a3ca985bc5
 | --- | ---: |
 | Preflight | 86 s |
 | Parallel fits | about 753 s per seed |
-| Scoring with the ablation | about 17 min |
+| Scoring with the ablation | about 50 s per run (50.3 s, then 50.9 s for the relabelled rerun); the run clock ended at 1,093 s |
 
 The sealed `deviations.json` and `repair-log.json` record two repairs:
 

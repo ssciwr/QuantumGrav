@@ -1,6 +1,6 @@
 # E0043 linear learning-rate decay over the second half of E0038's budget
 
-**Decision: not promoted.** Decaying Adam's rate linearly from 0.001 to zero over updates 17,281–34,560 left mean development free ordered cover-link F1 unchanged. It went from 0.9029020 to 0.9027180.
+**Decision: not promoted.** Decaying Adam's rate linearly from 0.001 to zero over updates 17,281–34,560 left mean development free ordered cover-link F1 unchanged. It went from 0.9029020 to 0.9027181.
 
 - The paired gain was **−0.000184**, 95% interval [−0.002373, 0.001925].
 - The seeds split: +0.000201 for seed 7 and −0.000569 for seed 17.
@@ -21,7 +21,7 @@ Over looks 1,320–1,440, the tail lowered median raw development NLL by about 1
 | 7 | 68.651 (1,377) | 68.292 (1,428) |
 | 17 | 66.659 (1,383) | 66.858 (1,383) |
 
-The descriptive F1 curves at E0038's locked cutoffs peaked at 0.89979–0.90538 for raw states. They stayed flat through the tail.
+The descriptive F1 curves at E0038's locked cutoffs peaked at 0.89979–0.90538 for raw states. They rose by about 0.006–0.009 across the tail. At matched updates the raw curves ran about 0.002 above E0038's constant-rate raw states (E0041 looks 360–720), and the EMA curves ran slightly below.
 
 This result joins E0034 (weight decay) and E0035 (tail decay on the 3,072-graph pool). On these recipes, optimizer schedules have yielded no qualifying gain.
 
@@ -61,7 +61,7 @@ The worker's harness failed three times before the evidential fit. None of these
 
 1. **First preflight.** A length assertion, broken by the worker's own edit, failed before any fit. It was fixed and preflight passed on relaunch.
 2. **First fit, stopped at look 720.** The prefix gate compared `fit_pool`'s placeholder source labels (`M`) with E0038's O/D string. With the coordinator's authorization, the gate was split into logged sub-checks and the orientation was taken from the actual per-row dual flags.
-3. **Second fit, failed after all 34,560 updates.** A post-fit assertion left over from E0038 still required a constant rate. Nothing had been written before it fired, so the completed fit was lost unseen.
+3. **Second fit, failed after all 34,560 updates.** A post-fit assertion left over from E0038 still required a constant rate. Before it fired, the log had printed EMA development NLL every 120 looks through look 1,440, and `fit_pool` had written `fit/ema_selected_internal/` (the EMA-selected checkpoint and the per-look learning curve). Retry-03 overwrote those files at the same paths, so the retry-02 copies are not preserved. No F1 was printed or written.
 
    With the coordinator's authorization, the repairs were:
    - the assertion was replaced by a per-update schedule check;
@@ -69,7 +69,7 @@ The worker's harness failed three times before the evidential fit. None of these
    - the sources were scanned for other constant-rate assumptions;
    - a non-evidential 384-update smoke test of the full path ran first, archived in `smoke-test/`.
 
-The third fit, `fit-seed-{7,17}-retry-03`, is the evidential run. No result was observed before it, so the retries involve no selection on outcomes.
+The third fit, `fit-seed-{7,17}-retry-03`, is the evidential run. No F1 was observed before it. Retry-03 reproduced retry-02's printed development NLL exactly at all 13 logged looks per seed, so the deterministic retries could not select on outcomes.
 
 ## Run and archive
 

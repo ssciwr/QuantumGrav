@@ -18,7 +18,7 @@ The EMA arm beat its own raw arm by +0.002530 [0.000443, 0.004639], but it did n
 
 The descriptive F1 curves at E0044's cutoff plateau and become noisy from about look 600. Their peaks are 0.90834 and 0.91200 for raw, and 0.90981 and 0.91340 for EMA. Both residual norms are still growing at the end.
 
-**Interpretation.** The third pass raised the plateau, as E0044 showed. A fourth pass did not raise it further at this budget. This repeats the pattern in E0037, E0039 and E0042, where lower likelihood did not translate into free-rollout F1.
+**Interpretation.** At 69,120 updates the three-pass model leads the two-pass model (E0044 − E0041: +0.005540 [0.002175, 0.009007]). A fourth pass added nothing further at this budget. This repeats the pattern in E0037, E0039 and E0042, where lower likelihood did not translate into free-rollout F1.
 
 ## Contrasts
 
@@ -39,7 +39,7 @@ All gates passed on the first launch, with no repairs.
   - Look-0 raw and EMA NLL and the state hash equal E0044's.
   - The encoder output is bitwise equal to the three-pass encoder's.
   - A single Adam group holds E0044's parameters plus the zero fourth pass, whose first gradient is finite and nonzero.
-- **Early state.** The state differs from E0044's from update 1 onward. That is expected: the new gradient enters the shared clip norm.
+- **Early state.** The state differs from E0044's from update 1 onward. That is expected: the new gradient enters the shared clip norm. The review confirmed this. The pre-clip gradient norm at update 1 is 526 (seed 7) and 361 (seed 17) against a clip of 10. With E0044's clip coefficient imposed, the shared parameters after update 1 equal E0044's bit for bit.
 - **Batches and orientation.** The full 69,120-update batch trace and orientation equal E0044's. Every pass covers all 6,144 rows, with 180 presentations per orientation.
 - **Optimizer and decoder.** Every parameter took 69,120 Adam steps, and the decoder stayed bitwise frozen.
 - **Replays and scoring.**

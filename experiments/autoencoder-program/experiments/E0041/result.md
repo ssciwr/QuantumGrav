@@ -25,9 +25,9 @@ This is the program's first direct F1 learning curve. It is descriptive and was 
 | 17 | raw | 0.85392 | 0.90716 (1,224) | 0.90535 |
 | 17 | EMA | 0.85392 | 0.90898 (1,056) | 0.90709 |
 
-All four curves peak at looks 1,056–1,248, which is 50,700–59,900 updates, and decline slightly by the end. Development NLL is still falling, slowly. Over the last 240 looks the raw slope is −0.077 and −0.051 nats per 1,000 updates, against about −0.27 for E0038 over the same span of its own trajectory.
+The single-point maxima fall at looks 1,056–1,248 (50,700–59,900 updates). Point-to-point noise is 0.002–0.004, and the curves are flat within about 0.002 from look 960 (46,000 updates) onward: seed 17 dips slightly at the end, and seed 7's raw curve still rises slightly. Development NLL is still falling, slowly. Over the last 240 looks the raw slope is −0.077 and −0.051 nats per 1,000 updates, against about −0.27 for E0038 over the same span of its own trajectory.
 
-The curves support the batch-08 review's saturation reading. Under the frozen decoder and greedy decoding, F1 at a fixed cutoff stops improving at roughly 50,000–60,000 updates on this pool, while likelihood keeps improving. Further budget alone is unlikely to deliver a qualifying gain.
+The curves support the batch-08 review's saturation reading. Under the frozen decoder and greedy decoding, F1 at a fixed cutoff stops improving at roughly 46,000–60,000 updates on this pool, while likelihood keeps improving. Further budget alone is unlikely to deliver a qualifying gain.
 
 ## Contrasts
 
