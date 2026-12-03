@@ -2,7 +2,7 @@
 
 **Decision: valid non-improvement. This diagnostic cannot qualify.** It changes no weights and no decision. E0029 remains the incumbent at 0.8727362. The consecutive valid non-improvement count becomes 2.
 
-**E0029's gain over E0027 holds up under full cross-fitting.** For each graph, both the checkpoint and the threshold were chosen on the other half of the development graphs. The 1,440 − 360 contrast is then +0.0048836 [0.0021245, 0.0075468], and both seeds are positive (+0.0011670 and +0.0086001). Under the preregistered rule, the gain is supported. So C0002 does not need E0027 raw as an extra comparator.
+**Full cross-fitting supports a positive E0029 gain over E0027 on development data.** For each graph, both the checkpoint and the threshold were chosen on the other half of the development graphs. The 1,440 − 360 contrast is +0.0048836 [0.0021245, 0.0075468], and both seeds are positive (+0.0011670 and +0.0086001). This meets the registered directional rule for proceeding with the original C0002 comparator set, with a mean below the 0.005 promotion threshold. [Batch 07](../../reviews/batch-07.md) confirmed this interpretation. The later C0002 comparison addresses the final incumbent versus the original reference.
 
 The supporting evidence is uneven:
 

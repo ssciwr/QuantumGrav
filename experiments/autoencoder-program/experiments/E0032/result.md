@@ -1,6 +1,6 @@
 # E0032 result: time-reversal (order-dual) training augmentation
 
-**Decision: promoted under the standard rule, pending batch-07 review.** The raw-selected candidate beat the E0029 incumbent by +0.0102675 mean development F1, 95% interval [0.0060596, 0.0144760].
+**Decision: promoted under the standard rule and cleared by [batch 07](../../reviews/batch-07.md).** The raw-selected candidate beat the E0029 incumbent by +0.0102675 mean development F1, 95% interval [0.0060596, 0.0144760].
 
 - Both seeds favor the candidate: +0.0084392 for seed 7 and +0.0120957 for seed 17.
 - Every check passed.
@@ -9,7 +9,7 @@
 
 Training used the order duals of the training graphs in alternate epochs. Budget, batch order and update count were the same as E0029's. With the duals, development NLL was 8–12 nats lower than E0029's late in training. E0029's development NLL had been rising there. This shows reduced overfitting.
 
-The gain survives held-out threshold calibration, unlike E0029's. Both selected epochs, 1,402 and 1,415, fall near the end of the 1,440-epoch run. The development curve may not have reached its minimum.
+The gain also clears the 0.005 margin under held-out threshold calibration. Both selected epochs, 1,402 and 1,415, fall near the end of the 1,440-epoch run. The development curve may not have reached its minimum.
 
 ## Run
 
@@ -89,7 +89,7 @@ Held-out threshold estimates of the primary contrast are descriptive only:
 | Cross-fitted (E0030's preregistered split) | +0.0111431 | [0.0068756, 0.0154070] | +0.0092662 | +0.0130199 |
 | Leave-one-out | +0.0119393 | [0.0077007, 0.0161815] | +0.0084392 | +0.0154393 |
 
-The checkpoints were still chosen on all 64 graphs. E0031 found that this optimism was at most about 0.0025 per seed at the 1,440-epoch horizon. That is far below the margin here.
+The checkpoints were still chosen on all 64 graphs. E0031 observed about 0.0025 checkpoint-selection optimism for seed 7 of E0029 on the registered split at the 1,440-epoch horizon. E0032's checkpoint-selection optimism remains unmeasured.
 
 ## NLL block medians
 

@@ -1,6 +1,6 @@
 # E0033 larger fresh training pool at E0032's update budget
 
-Expanding the training pool from 384 to 3,072 graphs raised mean development free ordered cover-link F1 from 0.8830036 to 0.8948696. The paired gain was **0.0118660** (95% interval [0.0078030, 0.0159409]), with both seeds improving. E0033's raw checkpoints become incumbent under the registered rule, pending batch-07 review. The consecutive valid non-improvement count is zero.
+The larger-pool recipe with 3,072 training graphs raised mean development free ordered cover-link F1 from 0.8830036 to 0.8948696 at the same update budget. The paired gain was **0.0118660** (95% interval [0.0078030, 0.0159409]), with both seeds improving. The recipe changed batches, repeat exposure, and the length of each orientation block from 12 to 96 updates. [Batch 07](../../reviews/batch-07.md) upheld the promotion. E0033 reset the consecutive valid non-improvement count to zero.
 
 | Seed | E0032 raw F1 | E0033 raw F1 | Gain | Selected look / cutoff | E0033 EMA F1 |
 | --- | ---: | ---: | ---: | --- | ---: |

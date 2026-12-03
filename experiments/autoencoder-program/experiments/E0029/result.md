@@ -65,7 +65,7 @@ Seed 7 has saturated and is now overfitting. Seed 17 kept improving to about epo
 
 ## Batch-06 review annotation
 
-[Batch 06](../../reviews/batch-06.md) finding 1: the promotion stands under the standard rule. It is a cumulative development gain that the rule accepts, but it is not robust to held-out threshold calibration, and checkpoint-selection optimism is unmeasured.
+[Batch 06](../../reviews/batch-06.md) upheld the promotion. [E0031](../E0031/result.md) subsequently cross-fitted checkpoint and cutoff jointly and estimated a gain of +0.0048836 [0.0021245, 0.0075468] over E0027. This supports a positive direction on development data, with a mean below the 0.005 promotion margin.
 
 - **Held-out threshold calibration:**
   - Preregistered split: +0.0041420 [0.0009850, 0.0071715].
