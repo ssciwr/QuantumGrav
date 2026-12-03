@@ -16,7 +16,7 @@ E0038's looks are 24 updates apart, so look 1,428 is update 34,272.
 
 **What the promotion covers.** The promotion is for the joint recipe: 6,144 graphs at E0033's per-graph exposure. The update budget doubled together with the pool, so this record does not separate the two factors.
 
-E0037 used the same pool at half the budget and gained only +0.0006. E0038 gained +0.0074220 [0.0050380, 0.0098570] over it. Development NLL fell well below both comparators. Over looks 1,320–1,440, median raw development NLL was:
+E0037 used the same pool at half the budget and gained only +0.0006. E0038 gained +0.0074225 [0.0050380, 0.0098574] over it. E0038's first 17,280 updates are bitwise E0037's trajectory, so this contrast is a pure budget doubling on the 6,144-graph pool. Development NLL fell well below both comparators. Over looks 1,320–1,440, median raw development NLL was:
 
 | Seed | E0038 | E0033 | E0037 |
 | --- | ---: | ---: | ---: |
@@ -25,7 +25,7 @@ E0037 used the same pool at half the budget and gained only +0.0006. E0038 gaine
 
 The selected looks again fall late in the run.
 
-**Unanswered question.** This record does not test whether E0033's 3,072-graph pool would gain as much from the same 34,560 updates. The ledger had expected budget-only extensions on that pool to give little, but this was not measured at this budget. The batch-08 review should weigh that.
+**Attribution (batch-08 review).** E0040 ran E0033's 3,072-graph pool for the same 34,560 updates. The budget step gained +0.0068681 [0.0043922, 0.0092406] on the 3,072-graph pool and +0.0074225 [0.0050380, 0.0098574] on the 6,144-graph pool. At 34,560 updates the pool contributed an unresolved +0.0011642 [−0.0015726, 0.0038357]. The promotion stands under the registered rule against E0033, but its gain is mainly a budget gain. The plan's statement that E0033's budget series was flat rested on no measurement with the 3,072-graph pool.
 
 ## Checks
 
@@ -83,6 +83,7 @@ The [plan](plan.md) was pushed at launch commit `3caaf03`, SHA-256 `f997fb3fbdf2
    - The final runner differs from the fit-time runner by that one line.
 2. **Sealer change.** The sealer was changed to take the latest scoring launch record.
 3. **Seal output.** The sealer's stdout went to a scratch path outside both the manifested set and the repository.
+4. **Under-recorded repair.** The sealed `deviations.json` lists no repairs. The failed scoring launch and its one-line fix are preserved in `launch-records/score`, `launch-records/score-retry-02` and `failed-score-run_experiment.py`. The manifest's `runner_sha256` names the final runner.
 
 ## Archive
 

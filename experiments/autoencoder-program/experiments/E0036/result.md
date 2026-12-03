@@ -1,9 +1,9 @@
 # E0036 interleaved original/dual presentation at a fixed update budget
 
-**Decision: not promoted.** Mixing the two orientations inside every batch left mean development free ordered cover-link F1 unchanged: 0.8948696 for E0033, 0.8944757 for the candidate.
+**Decision: not promoted.** Mixing the two orientations inside every batch left mean development free ordered cover-link F1 unchanged: 0.8948696 for E0033, 0.8944754 for the candidate.
 
-- The paired gain was **−0.0003940**, 95% interval [−0.0027300, 0.0018480].
-- The seeds disagree: −0.0019550 for seed 7, +0.0011670 for seed 17.
+- The paired gain was **−0.0003942**, 95% interval [−0.0027296, 0.0018478].
+- The seeds disagree: −0.0019554 for seed 7, +0.0011671 for seed 17.
 - E0033 remains the incumbent.
 - This valid null raises the count of consecutive valid non-improvements from two to three.
 

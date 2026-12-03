@@ -12,7 +12,7 @@
 | 7 | 0.8941284 | 0.8923647 | −0.0017636 | 1,394 / 0.54 | 0.8948892 / 1,438 / 0.55 |
 | 17 | 0.8956108 | 0.8985943 | +0.0029835 | 1,353 / 0.60 | 0.8992668 / 1,426 / 0.54 |
 
-Development NLL improved in both seeds. Median raw development NLL went from 81.4432 to 80.7289 (seed 7) and from 83.0100 to 81.9460 (seed 17) over looks 600–720. Over looks 1,320–1,440 it went from 76.4441 to 75.9468 and from 75.1219 to 74.0193. Those NLL gains did not carry over into a reliable F1 gain. The second doubling of the pool gave far less than the first, E0033's +0.0118660, at this update budget.
+Development NLL improved in both seeds. Median raw development NLL went from 81.4432 to 80.7289 (seed 7) and from 83.0100 to 81.9460 (seed 17) over looks 600–720. Over looks 1,320–1,440 it went from 76.4441 to 75.9468 and from 75.1219 to 74.0193. Those NLL gains did not carry over into a reliable F1 gain. At this update budget, doubling the pool again gave far less than E0033's eightfold increase from 384 to 3,072 graphs (+0.0118660).
 
 ## Data
 
@@ -67,8 +67,8 @@ The run made 90 passes over 6,144 rows in batches of 32. Duals were presented on
 ## Provenance and notes
 
 - **Plan and run.** The [plan](plan.md) was pushed at launch commit `fa21654`, SHA-256 `d44dde71d2ee4221de0a2ec09a7ad90df7077f2760084533ecd15adc12f886fb`. A fresh Claude Sonnet 5.5 worker at low effort ran it.
-- **Runtime.** Generation took 0.4 s, plus about 58 s to build the Julia environment. Preflight took 166 s. The two fits ran in parallel and took 386 s each. Scoring took 688 s.
-- **Clock record.** The worker reported that `run_clock.json` reads about 698 s since the first launch. That is shorter than the stage times sum to, and the worker did not reconcile it. The stage times put the run far inside the five-hour cap either way.
+- **Runtime.** Generation took 0.4 s, plus about 58 s to build the Julia environment. The data checks took 6 s and preflight 85 s. The two fits ran in parallel and took 386 s each, inside launches of about 445 s. Scoring took 50 s.
+- **Clock record.** The launch records reconcile the clock: scoring ended 688 s after the first launch. The 166 s and 688 s first reported as stage durations were cumulative clock readings.
 - **Worker changes.** The worker made the following changes and additions:
   - It dropped E0033's descriptive comparison with the pilot generator, which this plan did not request.
   - It added a prefix-equality diagnostic, which came out equal.

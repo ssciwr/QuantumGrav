@@ -1,6 +1,6 @@
 # E0040 budget-only control: E0033's pool at E0038's update budget
 
-**Decision: valid non-improvement.** E0033's 3,072-graph pool trained for 34,560 updates reached mean development free ordered cover-link F1 0.9017404. That is −0.0011640 against E0038 raw, 95% interval [−0.0038360, 0.0015730]. Both seeds trail E0038. E0038 remains the incumbent, and the count of consecutive valid non-improvements rises from one to two. This record closes batch 08.
+**Decision: valid non-improvement.** E0033's 3,072-graph pool trained for 34,560 updates reached mean development free ordered cover-link F1 0.9017377. That is −0.0011642 against E0038 raw, 95% interval [−0.0038357, 0.0015726]. Both seeds trail E0038. E0038 remains the incumbent, and the count of consecutive valid non-improvements rises from one to two. This record closes batch 08.
 
 | Seed | E0033 raw | E0040 raw (look / cutoff) | E0040 EMA (look / cutoff) | E0038 raw |
 | --- | ---: | --- | --- | ---: |
@@ -29,9 +29,9 @@ The pool effect is positive in both seeds, but the interval includes zero. On de
 | 7 | 69.407 | 68.292 | 71.438 | 70.095 |
 | 17 | 68.394 | 66.858 | 69.988 | 68.218 |
 
-**Correction to the ledger's earlier expectation.** The ledger held that budget-only extensions of E0033's pool would add little. The evidence here contradicts that: on the 3,072-graph pool, the extra updates gave a large F1 gain.
+**Correction to the earlier expectation.** The ledger planned no further budget-only extensions, and the E0038 plan called E0033's budget series flat. No budget series had been run on the 3,072-graph pool. On that pool the extra updates gave a large F1 gain.
 
-**Reading with E0037 and E0039.** At fixed budget, more data mostly improves likelihood rather than free-rollout F1. Update budget is the stronger lever at this scale.
+**Reading with E0037 and E0039.** At a fixed budget a larger pool mainly improved likelihood. Its F1 effect was +0.0006099 at 17,280 updates (E0037) and +0.0011642 at 34,560 updates (here), both unresolved. Doubling the budget from 17,280 to 34,560 updates gained +0.0068681 on the 3,072-graph pool and +0.0074225 on the 6,144-graph pool. E0039 doubled pool and budget together again, to 69,120 updates, and gained only +0.0012802 [−0.0022711, 0.0047763]. The next budget doubling is therefore likely to be worth much less than the first.
 
 **Selection and E0038's status.** Selected looks remain late (1,432 and 1,435 of 1,440), so the 34,560-update runs may not have converged. E0038's promotion stands under the standard rule against E0033. Its gain should be read as mainly a budget gain.
 

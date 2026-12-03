@@ -14,7 +14,7 @@
 
 E0039's looks are 48 updates apart, E0038's 24.
 
-Development NLL kept falling with scale, but F1 did not follow. Median raw development NLL over looks 1,320–1,440 fell from 70.10 to 66.33 (seed 7) and from 68.22 to 66.46 (seed 17). The minimum raw development NLL was 64.59 and 64.73. The F1 gain from doubling the pool again was small and not resolved. This is the second time likelihood and F1 have diverged at a larger pool, after E0037.
+Development NLL kept falling with scale, but F1 did not follow. Median raw development NLL over looks 1,320–1,440 fell from 70.10 to 66.33 (seed 7) and from 68.22 to 66.46 (seed 17). The minimum raw development NLL was 64.59 and 64.73. The F1 gain from doubling the pool and the update budget together again was small and not resolved. E0040 later put the pool's share at 34,560 updates at an unresolved +0.0011642, so this record mainly bounds the 34,560 to 69,120 budget step. This is the second time likelihood and F1 have diverged at a larger pool, after E0037.
 
 ## Data
 
