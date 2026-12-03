@@ -26,6 +26,7 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0019](experiments/E0019/result.md) | Promoted further standard continuation from E0018 control | 0.8525616 | 0 | [Cleared](reviews/batch-04.md) |
 | [E0020](experiments/E0020/result.md) | Both dropout candidates selected epoch zero | 0.8525616 | 1 | [Cleared](reviews/batch-04.md) |
 | [E0021](experiments/E0021/result.md) | Further standard continuation from E0020 control gained 0.0045677, below the 0.005 threshold | 0.8571293 | 2 | Pending batch 05 |
+| [E0022](experiments/E0022/result.md) | Further standard continuation from E0021 gained 0.0049031, below the 0.005 threshold. The block's own gain was null | 0.8574647 | 3 | Pending batch 05 |
 
 The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0019, with seed 7 at continuation epoch 60 and threshold 0.60, and seed 17 at continuation epoch 51 and threshold 0.57. Its external manifest and checkpoint digests are recorded in the E0019 report.
 
@@ -37,6 +38,6 @@ From E0008 through E0020 and the C0001 freeze, GPT-6 Luna at high reasoning hand
 
 On 2026-12-03 the user resumed the loop after E0020. The developmental stop and the C0001 freeze were a misunderstanding: [C0001 is withdrawn](confirmation/withdrawn.md) without execution and no seed was drawn. The loop continues under [AGENTS_claude.md](../../AGENTS_claude.md) and [guidelines_claude.md](../../guidelines_claude.md), one experiment at a time with its handoff committed before dispatch. Recover state from this section and the table above:
 
-- Incumbent E0019 (development F1 0.8525616). Consecutive valid non-improvements: 2, after E0021.
-- E0021 ran under [its plan](experiments/E0021/plan.md) and [amendment](experiments/E0021/amendment.md). The next record is E0022. Records E0021 to E0025 form review batch 05. A fresh read-only reviewer runs after E0025 and then after every five further records.
+- Incumbent E0019 (development F1 0.8525616). Consecutive valid non-improvements: 3, after E0022.
+- E0021 ran under [its plan](experiments/E0021/plan.md) and [amendment](experiments/E0021/amendment.md). E0022 continued it. The next record is E0023. Records E0021 to E0025 form review batch 05. A fresh read-only reviewer runs after E0025 and then after every five further records.
 - At 15 consecutive valid non-improvements, or on the user's instruction, close the partial review batch. Then freeze C0002 for the incumbent at that time and complete and audit the draft runner, as the withdrawal note describes. Run C0002 once, publish it and the closing report, and stop the loop. Honor a user stop immediately.
