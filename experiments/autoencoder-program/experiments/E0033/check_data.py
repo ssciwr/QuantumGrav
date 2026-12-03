@@ -1,0 +1,84 @@
+"""E0033 data checks 1-5 on the generated training graphs, then seal the data directory (data/train-extra-01) with its own artifact-manifest.json.
+Usage: check_data.py DATA_DIR ATTEMPT_DIR GEN_INFO_JSON MAIN_CHECKOUT
+Exit status is non-zero if any of checks 1-4 fails (check 5 is descriptive)."""
+import hashlib, importlib.util, json, os, struct, sys
+from pathlib import Path
+import numpy as np, torch
+from scipy.stats import ks_2samp
+
+ATOMS=64; COUNT=2688; SEED0=100000
+def sha(p): return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def load(path,name):
+    spec=importlib.util.spec_from_file_location(name,path); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+def parse(path):
+    b=Path(path).read_bytes(); count,n,seed=struct.unpack_from('<iii',b,0); off=12; graphs=[]; presorted=True
+    for _ in range(count):
+        k,=struct.unpack_from('<i',b,off); off+=4; e=list(struct.iter_unpack('<ii',b[off:off+8*k])); off+=8*k; presorted&=(e==sorted(e)); graphs.append(sorted(e))
+    assert off==len(b); return (count,n,seed),graphs,b,presorted
+def fingerprint(edges):
+    h=hashlib.sha256(f"{ATOMS}:".encode())
+    for p,c in edges: h.update(f"{p},{c};".encode())
+    return h.hexdigest()
+def dual(edges): return sorted((ATOMS-1-v,ATOMS-1-u) for u,v in edges)
+def stats(edges):
+    indeg=np.zeros(ATOMS,int); outdeg=np.zeros(ATOMS,int); chain=np.ones(ATOMS,int)
+    for u,v in edges: outdeg[u]+=1; indeg[v]+=1
+    for u,v in sorted(edges,key=lambda x:x[1]): chain[v]=max(chain[v],chain[u]+1)   # sorted by destination: all of u's predecessors are final (u<v)
+    return len(edges),int(indeg.max()),int(outdeg.max()),int(chain.max())
+def summ(x):
+    x=np.asarray(x,float); return {'mean':float(x.mean()),'std':float(x.std()),'min':float(x.min()),'q05':float(np.quantile(x,.05)),'q25':float(np.quantile(x,.25)),'median':float(np.median(x)),'q75':float(np.quantile(x,.75)),'q95':float(np.quantile(x,.95)),'max':float(x.max())}
+
+def main():
+    data,att,info,main_co=map(Path,sys.argv[1:5]); info=json.loads(info.read_text()); audit=Path(__file__).resolve().parents[4]
+    base=load(audit/'experiments/autoencoder-program/baseline/run.py','b0'); assert sha(audit/'experiments/autoencoder-program/baseline/run.py')=='441ad04bfb6b9162b64876d52d3039d38bdbc703e5493f478f63fb914b614e2a'
+    res={'checks':{}}; ok=True
+    hdr,graphs,raw,presorted=parse(data/'links.bin')
+    # 2. validity / parse
+    cover=torch.zeros(len(graphs),ATOMS,ATOMS,dtype=torch.bool)
+    for i,e in enumerate(graphs):
+        assert len(set(e))==len(e) and all(0<=u<v<ATOMS for u,v in e)
+        for u,v in e: cover[i,u,v]=True
+    valid=base.valid_cover(cover)
+    c2={'header':list(hdr),'parsed_graph_count':len(graphs),'all_64_atoms':hdr[1]==ATOMS,'base_seed_in_header':hdr[2],'edge_lists_sorted_in_file':presorted,'valid_ordered_cover_graphs':int(valid.sum()),'all_edges_source_below_destination':True,
+        'generator_assertions':'Julia generator @assert on every sample (time order, source<destination, sorted neighbours are covers, reachability agrees with CausalSets order); it exited successfully'}
+    c2['passed']=hdr==(COUNT,ATOMS,SEED0) and len(graphs)==COUNT and bool(valid.all()); res['checks']['2_validity']=c2; ok&=c2['passed']
+    # 1. thread invariance
+    t1=(att/'data-checks/threads1_first64.bin').read_bytes(); n1=struct.unpack_from('<iii',t1,0)
+    c1={'single_thread_file_header':list(n1),'bytes_compared':len(t1)-12,'single_thread_sha256':hashlib.sha256(t1).hexdigest(),'threaded_threads':info['threads']}
+    c1['passed']=n1==(64,ATOMS,SEED0) and t1[12:]==raw[12:12+len(t1)-12]; res['checks']['1_thread_invariance']=c1; ok&=c1['passed']
+    # 3. disjointness
+    fp=[fingerprint(e) for e in graphs]; fpd=[fingerprint(dual(e)) for e in graphs]
+    folds,co=base.read_pilot(audit/'experiments/minkowski64-pilot')
+    tr=[sorted((int(u),int(v)) for u,v in g.nonzero().tolist()) for g in folds['train']]; dv=[sorted((int(u),int(v)) for u,v in g.nonzero().tolist()) for g in folds['validation']]
+    fptr=[fingerprint(e) for e in tr]; fpdv=[fingerprint(e) for e in dv]; fptrd=[fingerprint(dual(e)) for e in tr]
+    assert fptr==[r['ordered_cover_sha256'] for r in co['train']] and fpdv==[r['ordered_cover_sha256'] for r in co['validation']]
+    new,newd,P,V,PD=set(fp),set(fpd),set(fptr),set(fpdv),set(fptrd); selfdual=[i for i in range(COUNT) if fp[i]==fpd[i]]; sd=set(selfdual)
+    c3={'duplicate_new_fingerprints':COUNT-len(new),'new_equals_pilot_train':len(new&P),'new_equals_development':len(new&V),'new_equals_other_new_dual_excluding_self_dual':sum(1 for i in range(COUNT) if fp[i] in newd and i not in sd),
+        'new_equals_pilot_train_dual':len(new&PD),'new_dual_equals_pilot_train':len(newd&P),'new_dual_equals_development':len(newd&V),'self_dual_new_count':len(selfdual),'self_dual_new_indices_1based':[i+1 for i in selfdual],'pilot_test_fold_read':False}
+    c3['passed']=all(c3[k]==0 for k in c3 if k not in ('self_dual_new_count','self_dual_new_indices_1based','pilot_test_fold_read')); res['checks']['3_disjointness']=c3; ok&=c3['passed']
+    # 4. distribution
+    S_new=np.array([stats(e) for e in graphs]); S_tr=np.array([stats(e) for e in tr]); c4={'method':'scipy.stats.ks_2samp (two-sided, method=auto)','n_new':COUNT,'n_pilot_train':len(tr),'chain_length_counted_in_atoms':True,'tests':{}}
+    for j,name in enumerate(('cover_links','max_in_degree','max_out_degree','longest_chain_atoms')):
+        r=ks_2samp(S_new[:,j],S_tr[:,j]); c4['tests'][name]={'ks_statistic':float(r.statistic),'p_value':float(r.pvalue),'new':summ(S_new[:,j]),'pilot_train':summ(S_tr[:,j])}
+    c4['passed']=all(t['p_value']>=0.001 for t in c4['tests'].values()); res['checks']['4_distribution']=c4; ok&=c4['passed']
+    # 5. implementation agreement (descriptive)
+    pf=att/'data-checks/pilot_generator_first64.bin'; c5={'descriptive_only':True}
+    if pf.exists():
+        pb=pf.read_bytes(); ph,pg,_,_=parse(pf); c5.update({'pilot_generator_header':list(ph),'byte_identical_to_threads1_file':pb==t1,'byte_identical_to_threaded_records':pb[12:]==raw[12:12+len(pb)-12],'edge_lists_identical_count':sum(1 for a,b in zip(pg,graphs[:64]) if a==b),'compared':64})
+    else: c5['pilot_generator_output_missing']=True
+    res['checks']['5_implementation_agreement']=c5
+    res['all_checks_1_to_4_passed']=bool(ok); (att/'data-checks').mkdir(exist_ok=True); (att/'data-checks/data_checks.json').write_text(json.dumps(res,indent=2,allow_nan=False)+'\n')
+    print(json.dumps(res,indent=2))
+    if not ok: print('DATA CHECKS FAILED'); sys.exit(1)
+    # seal the data directory
+    arts=[{'path':p,'size_bytes':(data/p).stat().st_size,'sha256':sha(data/p)} for p in ('links.bin','generation.log')]
+    man={'experiment_id':'E0033-data','directory':str(data),'generator':'experiments/autoencoder-program/experiments/E0033/generate.jl','generator_sha256':info['generator_sha256'],'plan_sha256':info['plan_sha256'],'causalsets_path':info['causalsets_path'],'causalsets_commit':info['causalsets_commit'],'causalsets_branch':info['causalsets_branch'],
+         'causalsets_git_status_porcelain':info['causalsets_status'],'julia_version':info['julia_version'],'command':info['command'],'threads':info['threads'],'count':COUNT,'atoms':ATOMS,'base_seed':SEED0,'seed_rule':'sample k (1..2688) uses Xoshiro(100000 + k)',
+         'format':'little-endian Int32: count, atoms, base seed, then per graph edge count and zero-based (source, destination) pairs in generator order',
+         'data_checks_summary':{k:({kk:vv for kk,vv in v.items() if kk!='tests'} if k!='4_distribution' else {t:{'ks_statistic':x['ks_statistic'],'p_value':x['p_value']} for t,x in v['tests'].items()}) for k,v in res['checks'].items()},
+         'graphs':[{'index':i+1,'seed':SEED0+i+1,'ordered_cover_sha256':fp[i],'edge_count':len(graphs[i])} for i in range(COUNT)],'artifacts':arts}
+    out=data/'artifact-manifest.json'; b=(json.dumps(man,indent=2,allow_nan=False)+'\n').encode()
+    with out.open('xb') as f: f.write(b); f.flush(); os.fsync(f.fileno())
+    assert out.read_bytes()==b and all(sha(data/x['path'])==x['sha256'] for x in json.loads(b)['artifacts'])
+    print('SEALED',out,hashlib.sha256(b).hexdigest())
+if __name__=='__main__': main()
