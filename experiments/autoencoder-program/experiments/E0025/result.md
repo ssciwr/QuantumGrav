@@ -1,6 +1,6 @@
 # E0025 result: 180-epoch extension of the E0024 EMA trajectory
 
-**Decision: valid non-improvement, pending batch-05 review.** The 180-epoch EMA candidate gained +0.0040413 mean development F1 over E0023, with interval [0.0019085, 0.0062103]. Both seeds favored it, but the gain is below 0.005. E0023 remains incumbent. The consecutive valid non-improvement count rises to 2.
+**Decision: valid non-improvement, cleared by batch-05 review.** The 180-epoch EMA candidate gained +0.0040413 mean development F1 over E0023, with interval [0.0019085, 0.0062103]. Both seeds favored it, but the gain is below 0.005. E0023 remains incumbent. The consecutive valid non-improvement count rises to 2.
 
 The longer budget itself helped. The same trajectory truncated at 60 epochs (E0024) trailed by 0.0031005 [0.0011417, 0.0050849]. EMA selection did not beat raw selection: candidate − raw was −0.0000374 [−0.0015003, 0.0015217]. EMA development NLL was still decreasing at epoch 180 in both seeds.
 
@@ -61,3 +61,7 @@ Each cell gives selected epoch / threshold → F1.
 - `e0002.fit` still writes an unused scratch `raw_fit/checkpoint.pt`.
 - The preflight JSONs are under `preflight/<seed>/`.
 - E0021's deviations are inherited: reimplemented E0019 closures and no separate `verify_cached` run.
+
+## Batch-05 review annotations
+
+[Batch 05](../../reviews/batch-05.md) cleared this record. The runner hard-coded `target_substitution_predictions_unchanged`, which reflects rollout replay determinism only. The free rollout is target-free by static trace.

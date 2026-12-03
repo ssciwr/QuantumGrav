@@ -1,6 +1,6 @@
 # E0021 result: further standard continuation from the E0020 control
 
-**Decision: valid non-improvement, pending batch-05 review.** The candidate gained +0.0045677 mean development F1 over the E0019 incumbent. Both seeds favored it and the interval excludes zero, but the gain is below the 0.005 threshold. E0019 remains incumbent. The consecutive valid non-improvement count rises to 2.
+**Decision: valid non-improvement, cleared by batch-05 review.** The candidate gained +0.0045677 mean development F1 over the E0019 incumbent. Both seeds favored it and the interval excludes zero, but the gain is below the 0.005 threshold. E0019 remains incumbent. The consecutive valid non-improvement count rises to 2.
 
 ## Run
 
@@ -43,3 +43,7 @@ The paired contrasts average the seed deltas within each graph, then resample th
 
 - E0019's `create_model`, `train_batch` and `validation_loss` are closures inside its `main` and cannot be imported. The worker reimplemented them with the same logic, as E0020 did: eligible NLL plus 0.25 × omitted-train-negative NLL.
 - The worker did not run a separate `verify_cached` train/development cache comparison. It ran the development callback against the original NLL vector and `verify_nll` on both folds. The batch-05 reviewer should check whether these are equivalent.
+
+## Batch-05 review annotations
+
+[Batch 05](../../reviews/batch-05.md) cleared this record. The runner hard-coded `target_substitution_predictions_unchanged`, which reflects rollout replay determinism only. The free rollout is target-free by static trace.

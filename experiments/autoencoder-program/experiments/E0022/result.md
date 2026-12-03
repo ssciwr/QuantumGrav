@@ -1,6 +1,6 @@
 # E0022 result: further standard continuation from the E0021 candidate
 
-**Decision: valid non-improvement, pending batch-05 review.** The candidate gained +0.0049031 mean development F1 over E0019. Both seeds favored it and the interval excludes zero, but the gain falls 0.0000969 short of the 0.005 threshold. The block added only +0.0003354 over its E0021 start, with seed 7 negative and the interval spanning zero. The standard-continuation trajectory has plateaued. E0019 remains incumbent. The consecutive valid non-improvement count rises to 3.
+**Decision: valid non-improvement, cleared by batch-05 review.** The candidate gained +0.0049031 mean development F1 over E0019. Both seeds favored it and the interval excludes zero, but the gain falls 0.0000969 short of the 0.005 threshold. The block added only +0.0003354 over its E0021 start, with seed 7 negative and the interval spanning zero. The standard-continuation trajectory has plateaued. E0019 remains incumbent. The consecutive valid non-improvement count rises to 3.
 
 ## Run
 
@@ -45,3 +45,7 @@ Each cell gives selected epoch / threshold → development F1.
 
 - E0021's deviations are inherited: reimplemented E0019 closures and no separate `verify_cached` run.
 - The seal's 30-minute clock started before preflight, which makes it conservative.
+
+## Batch-05 review annotations
+
+[Batch 05](../../reviews/batch-05.md) cleared this record. The runner hard-coded `target_substitution_predictions_unchanged`, which reflects rollout replay determinism only. The free rollout is target-free by static trace.

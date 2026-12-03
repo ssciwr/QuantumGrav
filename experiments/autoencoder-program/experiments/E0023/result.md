@@ -2,7 +2,7 @@
 
 **Decision: promoted. EMA attribution remains uncertain. Pending batch-05 review.** The EMA candidate gained +0.0063169 mean development F1 over E0019, with interval [0.0035725, 0.0090202]. Both seeds favored it and every check passed, which meets the standard rule. E0023 becomes the incumbent at 0.8588785 and the consecutive valid non-improvement count resets to 0.
 
-The gain is cumulative over three blocks since E0019: the E0021 and E0022 continuations plus averaging. On the identical trajectory, the averaging alone added +0.0014139 over E0022's raw selection, and its interval [−0.0002408, 0.0030442] spans zero. This matches the E0016/E0019 precedent of cumulative promotion with uncertain attribution of the final step.
+The gain is cumulative over three blocks since E0019: the E0020 control, E0021 and E0022 blocks, with averaging over the third. On the identical trajectory, the averaging alone added +0.0014139 over E0022's raw selection, and its interval [−0.0002408, 0.0030442] spans zero. This matches the E0016/E0019 precedent of cumulative promotion with uncertain attribution of the final step.
 
 ## Run
 
@@ -61,3 +61,7 @@ Each cell gives selected epoch / threshold → F1.
 - The retained-update fields reuse E0022's epoch × 12 formula. For an averaged state this counts the updates executed before the selected epoch, not retained raw updates.
 - The trace JSON omits E0022's extra `matches_E0021_candidate_order` key, so its digest differs from E0022's even though the batches are equal.
 - E0021's deviations are inherited: reimplemented E0019 closures and no separate `verify_cached` run.
+
+## Batch-05 review annotations
+
+[Batch 05](../../reviews/batch-05.md) cleared this record. The runner hard-coded `target_substitution_predictions_unchanged`, which reflects rollout replay determinism only. The free rollout is target-free by static trace. The preflight field `epoch_zero_callback_max_abs_error` (6.2458 and 10.9640) was computed against the E0022 state and is mislabeled. The governing assertion against the start state passed. The three blocks since E0019 are the E0020 control, E0021 and E0022 blocks (2,160 updates), with averaging over the third. The promotion establishes a cumulative-budget gain selected through an EMA, not an averaging effect.

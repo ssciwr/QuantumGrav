@@ -1,6 +1,6 @@
 # E0024 result: EMA continuation from the E0023 incumbent
 
-**Decision: valid non-improvement, pending batch-05 review.** One more EMA block from E0023 gained +0.0009408 mean development F1, with interval [−0.0003092, 0.0022100], far below 0.005. E0023 remains incumbent. The consecutive valid non-improvement count rises to 1.
+**Decision: valid non-improvement, cleared by batch-05 review.** One more EMA block from E0023 gained +0.0009408 mean development F1, with interval [−0.0003092, 0.0022100], far below 0.005. E0023 remains incumbent. The consecutive valid non-improvement count rises to 1.
 
 ## Run
 
@@ -50,3 +50,7 @@ Each cell gives selected epoch / threshold → F1.
 
 - `e0002.fit` still writes a scratch `raw_fit/checkpoint.pt`, keyed by the EMA vector it receives. It is unused. The raw control comes from the worker's own earliest raw minimum.
 - E0021's deviations are inherited: reimplemented E0019 closures and no separate `verify_cached` run.
+
+## Batch-05 review annotations
+
+[Batch 05](../../reviews/batch-05.md) cleared this record. The runner hard-coded `target_substitution_predictions_unchanged`, which reflects rollout replay determinism only. The free rollout is target-free by static trace. `summary.json` records `experiment_id` as E0023 in error. The manifest and path identify E0024.
