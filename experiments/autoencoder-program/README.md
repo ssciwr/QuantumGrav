@@ -31,3 +31,11 @@ The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gai
 The verified external archive for B0000 is `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/B0000/attempt-01/`. The `artifact-manifest.json` digest is `542ab36f524cd1fb6c9e522b903159f08bf0e2a17653dee626ea502f4cc7d036`. The [registered handoff](B0000-plan.md) records the protocol and reference targets. Use Git history for record publication commits.
 
 From E0008 through E0020 and the C0001 freeze, GPT-6 Luna at high reasoning handled implementation, training, evaluation and reruns, the coordinator used GPT-6.2 Sol at high reasoning, and independent read-only batch review used GPT-6.2 Sol at xhigh. From the C0001 execution onward, at the user's instruction, Claude Opus 5.5 at medium effort coordinates, fresh Claude Sonnet 5.5 subagents at low effort implement and evaluate, and fresh read-only Claude Opus 5.5 subagents at xhigh review. The [execution notes](confirmation/execution-notes.md) record this and the other pre-draw deviations.
+
+## Program state
+
+On 2026-12-03 the user resumed the loop after E0020. The developmental stop and the C0001 freeze were a misunderstanding: [C0001 is withdrawn](confirmation/withdrawn.md) without execution and no seed was drawn. The loop continues under [AGENTS_claude.md](../../AGENTS_claude.md) and [guidelines_claude.md](../../guidelines_claude.md), one experiment at a time with its handoff committed before dispatch. Recover state from this section and the table above:
+
+- Incumbent E0019 (development F1 0.8525616). Consecutive valid non-improvements: 1, after E0020.
+- Next record E0021, run under [its plan](experiments/E0021/plan.md) and [amendment](experiments/E0021/amendment.md). Records E0021 to E0025 form review batch 05. A fresh read-only reviewer runs after E0025 and then after every five further records.
+- At 15 consecutive valid non-improvements, or on the user's instruction, close the partial review batch. Then freeze C0002 for the incumbent at that time and complete and audit the draft runner, as the withdrawal note describes. Run C0002 once, publish it and the closing report, and stop the loop. Honor a user stop immediately.
