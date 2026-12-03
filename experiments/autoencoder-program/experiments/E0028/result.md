@@ -69,3 +69,7 @@ Seed 7 reaches its minimum near epoch 610. Seed 17 is still improving near epoch
 ## Deviations
 
 None.
+
+## Batch-06 review annotation
+
+[Batch 06](../../reviews/batch-06.md) finding 2: the +0.0050754 EMA figure compares E0028 EMA with E0027 EMA, which was never the incumbent. Against the incumbent E0027 raw, E0028 EMA gained +0.0040778 [0.0017851, 0.0063260], which would not qualify. Cross-fitted EMA − raw is +0.0001180 [−0.0014221, 0.0015623].

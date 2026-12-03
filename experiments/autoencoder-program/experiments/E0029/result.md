@@ -62,3 +62,20 @@ Seed 7 has saturated and is now overfitting. Seed 17 kept improving to about epo
 
 - The worker's first patch of the runner aborted on a wrong replacement count before writing anything. It re-copied E0028's runner before preflight.
 - The worker wrote a start-timestamp file and a copy of the fit's stdout to the system temporary directory (`/private/tmp/claude-501/e0029_start`, `e0029_fit.out`). These sit outside the archive and are not run outputs, but the guidelines keep run-owned files off the system temporary directory. This is a minor procedural deviation.
+
+## Batch-06 review annotation
+
+[Batch 06](../../reviews/batch-06.md) finding 1: the promotion stands under the standard rule. It is a cumulative development gain that the rule accepts, but it is not robust to held-out threshold calibration, and checkpoint-selection optimism is unmeasured.
+
+- **Held-out threshold calibration:**
+  - Preregistered split: +0.0041420 [0.0009850, 0.0071715].
+  - Leave-one-out: +0.0037669 [0.0006, 0.0069].
+  - Mean over 200 splits: +0.00507, with 52% of splits reaching 0.005.
+- **Cross-fitted budget steps:**
+  - 360 → 720 epochs: +0.0019894 [−0.00056, 0.00445].
+  - 720 → 1,440 epochs: +0.0021527 [−0.00049, 0.00478].
+- **Seed 7's 1,440-epoch selection** picks a low-NLL epoch on a worsening development plateau. E0031 measures checkpoint-selection optimism before any C0002 freeze.
+
+Finding 4: the worker wrote two bookkeeping files, `/private/tmp/claude-501/e0029_start` and `e0029_fit.out`. Both duplicate archived records. The storage probe is misnamed `.e0028-probe`.
+
+Finding 7 applies to E0026–E0029: `fit/raw_fit/checkpoint.pt` holds the raw weights at the EMA-selected epoch, and the `mean_validation_nll` column of `fit/raw_fit/learning_curve.csv` is the EMA curve. Scoring never used these files. A further correction: the sentence "As E0028's plan registered" refers to E0029's plan.

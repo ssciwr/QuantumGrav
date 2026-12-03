@@ -73,3 +73,7 @@ The raw curves are noisy near the end. The mean of the last 10 epochs is below t
   - The fix changed only the import, to `from torch.optim.optimizer import register_optimizer_step_pre_hook`. The coordinator checked the diff.
   - As a result, the archived `launch-run_experiment.py` holds the pre-fix bytes. The executed runner's digest is in `launch-runner.sha256` and equals the committed file.
 - `commands.txt` records the second launch's start time.
+
+## Batch-06 review annotation
+
+[Batch 06](../../reviews/batch-06.md) finding 3: the archived `launch-run_experiment.py` holds the pre-fix bytes `d3d54e69…5ee2`. Only the executed runner's digest, `c0a7098e…fdad`, was recorded before the second launch, and those bytes became immutable in commit `9b7308b`. The start time 1796291578 (10:52:58) and the runner digest in `commands.txt` belong to the first, failed launch, which made zero updates. Because the seal's 1,800 s cap was measured from that earlier start, the check was conservative. The evidence is unaffected.

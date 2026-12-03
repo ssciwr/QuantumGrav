@@ -28,7 +28,7 @@
   - Frozen tensors equal the cache model for every state.
   - The altered-target rescore changed F1.
   - The E0029 EMA seed 7 grid equals the E0028 EMA seed 7 grid, because they are the same file.
-  - Only the 64 development graphs were read.
+  - Only the 64 development graphs were scored. `baseline.read_pilot` read and fingerprinted the 384 training payloads but did not prepare or use them. Test payloads were skipped.
 
 ## Optimism on the preregistered split
 
@@ -99,4 +99,12 @@ E0029's promotion over E0027 is the thinnest link in the chain. Its locked margi
 
 - The runner has no separate preflight mode. The storage probe and every digest check run in the single launch before any model loads.
 - The replay check runs after the grids are computed. The grids and `replay.json` are written before the assertion, so a failure would still have left evidence.
-- E0029's fitting-path validation diagnostics were removed with the fitting, as the plan required. The training graphs were not loaded.
+- E0029's fitting-path validation diagnostics were removed with the fitting, as the plan required. The training graphs were read by `read_pilot` but not prepared or used.
+
+## Batch-06 review annotation
+
+[Batch 06](../../reviews/batch-06.md) finding 5 reports three points:
+
+- **Split-half calibration is pessimistic for the 64-graph rule.** With leave-one-out calibration the optimism is 0 for E0027 raw, E0028 EMA and E0029 EMA in both seeds. It is 0.0025 and 0.0004 for E0028 raw, and 0 and 0.0033 for E0029 raw (seeds 7 and 17).
+- **The bias cancels only on average.** It does not cancel for E0029 − E0027, where leave-one-out gives +0.0037669 [0.0006, 0.0069].
+- **The intervals understate uncertainty,** because they hold the cross-fitted thresholds fixed.
