@@ -102,7 +102,7 @@ Does continuing E0047's own trajectory from 69,120 to 138,240 updates improve fr
    - Calibrate cutoffs on 0.01–0.99, breaking ties toward the lowest.
    - Score E0044 raw at its locked cutoffs, and the E0046 and E0047 raw comparators at their sealed cutoffs.
    - Run callback equivalence, free target substitution, cyclic shuffle and cover validity.
-   - **Truncation arm.** Take the earliest raw-NLL minimum within looks 0–720 and calibrate it by the same rule. It must reproduce E0047's selection.
+   - **Truncation arm (descriptive).** Take the earliest raw-NLL minimum within looks 0–720 and calibrate it by the same rule. Those looks are E0047's even looks only, and E0047's sealed selections (looks 1,379 and 1,431) are odd, so the arm cannot reproduce them. Instead, check that the selected look is the earliest raw-NLL minimum over E0047's even looks (candidate looks 648 for seed 7 and 706 for seed 17), and that its raw NLL and state hash equal E0047's at that look.
    - **Ablation (descriptive).** Zero `second_wide` at each selected state and restore it exactly.
    - Create every output directory before writing. Save all grids and per-graph rows.
 6. **Analyse and seal.**
@@ -127,6 +127,10 @@ Does continuing E0047's own trajectory from 69,120 to 138,240 updates improve fr
      - all contrasts;
      - deviations;
      - the first unresolved failure, if any.
+
+## Amendment before launch
+
+The first worker stopped before writing any source or launching anything: the original truncation-arm text required reproducing E0047's selection, which the 96-update look grid cannot reach. The coordinator replaced that requirement with the even-look check above before any launch.
 
 ## Counting
 
