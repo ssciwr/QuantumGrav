@@ -23,8 +23,9 @@ The campaign measures mean per-graph ordered cover-link F1 in free decoding on t
 | [E0016](experiments/E0016/result.md) | Promoted further standard-rate continuation from E0013 control | 0.8399596 | 0 | Pending, 1 of 5 |
 | [E0017](experiments/E0017/result.md) | Promoted second residual-pass checkpoints. The pass's contribution remains uncertain | 0.8450905 | 0 | Pending, 2 of 5 |
 | [E0018](experiments/E0018/result.md) | Reachability supervision missed promotion and trailed continuation | 0.8497639 | 1 | Pending, 3 of 5 |
+| [E0019](experiments/E0019/result.md) | Promoted further standard continuation from E0018 control | 0.8525616 | 0 | Pending, 4 of 5 |
 
-The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0017, with seed 7 at epoch 60 and threshold 0.59, and seed 17 at epoch 55 and threshold 0.56. Its external manifest and checkpoint digests are recorded in the E0017 report.
+The B0000 paired dot-product comparison averaged 0.6987679 F1. The nonlinear gain was 0.0580534 (paired 95% bootstrap interval [0.0528397, 0.0634930]). Two seeds, 7 and 17, share the same development recipients. Checkpoint and threshold selection used development scores. B0000 remains the initial reference. The current incumbent is E0019, with seed 7 at continuation epoch 60 and threshold 0.60, and seed 17 at continuation epoch 51 and threshold 0.57. Its external manifest and checkpoint digests are recorded in the E0019 report.
 
 The verified external archive for B0000 is `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/B0000/attempt-01/`. The `artifact-manifest.json` digest is `542ab36f524cd1fb6c9e522b903159f08bf0e2a17653dee626ea502f4cc7d036`. The [registered handoff](B0000-plan.md) records the protocol and reference targets. Use Git history for record publication commits.
 
