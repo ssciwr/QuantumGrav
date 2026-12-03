@@ -1,0 +1,8 @@
+Loading CausalSets
+Loading CausalSetZoology
+Dependencies ready
+Validated and exported 512 graphs in 0.6401429176330566 s
+Julia 1.13.4, CausalSets 1.0.1, CausalSetZoology 0.1.0
+real 22.18
+user 20.54
+sys 1.16

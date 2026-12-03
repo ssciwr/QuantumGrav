@@ -1,0 +1,62 @@
+model:
+  config_version: 1
+  score_semantics: exact-cover-set-v1
+  name: causal_set_autoencoder
+  encoder:
+    in_dim: 1
+    out_dim: 16
+    dropout: 0.0
+    with_skip: false
+    gnn_layer_type: !pyobject 'torch_geometric.nn.conv.sage_conv.SAGEConv'
+    normalizer_type: &id002 !pyobject 'torch.nn.modules.linear.Identity'
+    activation_type: &id001 !pyobject 'torch.nn.modules.activation.Tanh'
+  latent:
+    pooling_layers:
+    - - !pyobject 'torch_geometric.nn.pool.glob.global_mean_pool'
+      - null
+      - null
+    aggregate_pooling_type: !pyobject 'QuantumGrav.utils.cat1'
+    bottleneck_type: !pyobject 'torch.nn.modules.linear.Linear'
+    bottleneck_args:
+    - 16
+    - 16
+  decoder:
+    gru_args:
+    - 16
+    - 16
+    gru_kwargs:
+      dtype: float32
+    parent_logit_mlp_type: !pyobject 'QuantumGrav.models.linear_sequential.LinearSequential'
+    parent_logit_mlp_args:
+    - - - 33
+        - 16
+      - - 16
+        - 1
+    - - *id001
+      - *id002
+    parent_step_context: true
+  model_class: !pyobject 'QuantumGrav.models.causal_set_autoencoder.CausalSetAutoencoder'
+training:
+  device: cpu
+  seed: 29
+  path: /private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-link-ablation/runs/constant-step-mlp/29
+  batch_size: 16
+  shuffle: true
+  pin_memory: false
+  learning_rate: 0.035
+  num_epochs: 12
+validation:
+  batch_size: 16
+  shuffle: false
+  pin_memory: false
+testing:
+  batch_size: 16
+  shuffle: false
+  pin_memory: false
+data:
+  schema: qg-reconstruction-padded-v1
+  encoder_connectivity: links
+  node_features: []
+  split_manifest: /private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/split.json
+objective: !pyobject 'QuantumGrav.models.causal_set_autoencoder.train_graph_nll'
+apply_model: !pyobject 'QuantumGrav.models.causal_set_autoencoder.apply_autoencoder_score'

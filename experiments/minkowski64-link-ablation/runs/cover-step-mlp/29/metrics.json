@@ -1,0 +1,1335 @@
+{
+  "test_graph_count": 64,
+  "test_minimal_atom_histogram": {
+    "4": 15,
+    "2": 6,
+    "3": 13,
+    "6": 10,
+    "5": 10,
+    "8": 5,
+    "7": 4,
+    "1": 1
+  },
+  "density_acceptance_probability_by_size": {
+    "64": 0.1517507978110915
+  },
+  "distinct_latents_at_1e-5": 64,
+  "all_test_mean_graph_nll": 504.756884098053,
+  "all_test_free_reconstruction": {
+    "matched": {
+      "rollout_count": 192,
+      "ordered_exact_cover_match": {
+        "count": 192,
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "directed_isomorphic": {
+        "count": 0,
+        "mean": null,
+        "std": null
+      },
+      "cover": {
+        "true_positive_count": 3221,
+        "predicted_count": 26260,
+        "target_count": 34719,
+        "micro": {
+          "precision": 0.12265803503427265,
+          "recall": 0.09277340937238976,
+          "f1": 0.10564292625330032
+        },
+        "per_rollout": {
+          "precision": {
+            "count": 192,
+            "mean": 0.12257291146817856,
+            "std": 0.03062282757032859
+          },
+          "recall": {
+            "count": 192,
+            "mean": 0.09268798089659874,
+            "std": 0.023050207925444217
+          },
+          "f1": {
+            "count": 192,
+            "mean": 0.10532996050937204,
+            "std": 0.025773829913914945
+          }
+        }
+      },
+      "reachability": {
+        "true_positive_count": 150686,
+        "predicted_count": 238455,
+        "target_count": 195327,
+        "micro": {
+          "precision": 0.6319263592711413,
+          "recall": 0.7714550471772975,
+          "f1": 0.6947545080247682
+        },
+        "per_rollout": {
+          "precision": {
+            "count": 192,
+            "mean": 0.6326674113712515,
+            "std": 0.04888173656348677
+          },
+          "recall": {
+            "count": 192,
+            "mean": 0.7718312984808101,
+            "std": 0.04130398386696644
+          },
+          "f1": {
+            "count": 192,
+            "mean": 0.6933907842472536,
+            "std": 0.029747066819129322
+          }
+        }
+      }
+    },
+    "density": {
+      "rollout_count": 192,
+      "ordered_exact_cover_match": {
+        "count": 192,
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "directed_isomorphic": {
+        "count": 0,
+        "mean": null,
+        "std": null
+      },
+      "cover": {
+        "true_positive_count": 3140,
+        "predicted_count": 25841,
+        "target_count": 34719,
+        "micro": {
+          "precision": 0.12151232537440501,
+          "recall": 0.09044039286845819,
+          "f1": 0.1036988110964333
+        },
+        "per_rollout": {
+          "precision": {
+            "count": 192,
+            "mean": 0.12162937285404966,
+            "std": 0.025119128744115187
+          },
+          "recall": {
+            "count": 192,
+            "mean": 0.09056141109445102,
+            "std": 0.01943938460278615
+          },
+          "f1": {
+            "count": 192,
+            "mean": 0.10356599789551285,
+            "std": 0.021293842771987915
+          }
+        }
+      },
+      "reachability": {
+        "true_positive_count": 153267,
+        "predicted_count": 244515,
+        "target_count": 195327,
+        "micro": {
+          "precision": 0.6268204404637753,
+          "recall": 0.7846687861893133,
+          "f1": 0.6969184388939664
+        },
+        "per_rollout": {
+          "precision": {
+            "count": 192,
+            "mean": 0.6272479509414065,
+            "std": 0.04853836958542549
+          },
+          "recall": {
+            "count": 192,
+            "mean": 0.7849657741493324,
+            "std": 0.03967556954739147
+          },
+          "f1": {
+            "count": 192,
+            "mean": 0.6955331548453332,
+            "std": 0.031138639535372072
+          }
+        }
+      }
+    }
+  },
+  "same_minimal_count_comparison": {
+    "graph_count": 63,
+    "excluded_targets": [
+      "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#95"
+    ],
+    "free_reconstruction": {
+      "matched": {
+        "rollout_count": 189,
+        "ordered_exact_cover_match": {
+          "count": 189,
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "directed_isomorphic": {
+          "count": 0,
+          "mean": null,
+          "std": null
+        },
+        "cover": {
+          "true_positive_count": 3165,
+          "predicted_count": 25843,
+          "target_count": 34155,
+          "micro": {
+            "precision": 0.12247030143559184,
+            "recall": 0.09266578831796222,
+            "f1": 0.10550351678389279
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.12240854989107149,
+              "std": 0.03068533528030755
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.09258317455937264,
+              "std": 0.023020877403440495
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.10520090732038646,
+              "std": 0.02577265070525974
+            }
+          }
+        },
+        "reachability": {
+          "true_positive_count": 148227,
+          "predicted_count": 234659,
+          "target_count": 192144,
+          "micro": {
+            "precision": 0.6316697846662604,
+            "recall": 0.7714370472145891,
+            "f1": 0.6945921186120997
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.6323921961234877,
+              "std": 0.04908171104377639
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.7718200234186715,
+              "std": 0.04136465394256792
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.6932102858489443,
+              "std": 0.029898436675936
+            }
+          }
+        }
+      },
+      "shuffled": {
+        "rollout_count": 189,
+        "ordered_exact_cover_match": {
+          "count": 189,
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "directed_isomorphic": {
+          "count": 0,
+          "mean": null,
+          "std": null
+        },
+        "cover": {
+          "true_positive_count": 3165,
+          "predicted_count": 25843,
+          "target_count": 34155,
+          "micro": {
+            "precision": 0.12247030143559184,
+            "recall": 0.09266578831796222,
+            "f1": 0.10550351678389279
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.12240854989107149,
+              "std": 0.03068533528030755
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.09258317455937264,
+              "std": 0.023020877403440495
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.10520090732038646,
+              "std": 0.02577265070525974
+            }
+          }
+        },
+        "reachability": {
+          "true_positive_count": 148227,
+          "predicted_count": 234659,
+          "target_count": 192144,
+          "micro": {
+            "precision": 0.6316697846662604,
+            "recall": 0.7714370472145891,
+            "f1": 0.6945921186120997
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.6323921961234877,
+              "std": 0.04908171104377639
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.7718200234186715,
+              "std": 0.04136465394256792
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.6932102858489443,
+              "std": 0.029898436675936
+            }
+          }
+        }
+      },
+      "density": {
+        "rollout_count": 189,
+        "ordered_exact_cover_match": {
+          "count": 189,
+          "mean": 0.0,
+          "std": 0.0
+        },
+        "directed_isomorphic": {
+          "count": 0,
+          "mean": null,
+          "std": null
+        },
+        "cover": {
+          "true_positive_count": 3097,
+          "predicted_count": 25444,
+          "target_count": 34155,
+          "micro": {
+            "precision": 0.12171828328879107,
+            "recall": 0.09067486458790806,
+            "f1": 0.10392791825366197
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.12183693040348885,
+              "std": 0.025233854167144427
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.09078871706814434,
+              "std": 0.019498255550703527
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.10378831931563728,
+              "std": 0.021371391666643952
+            }
+          }
+        },
+        "reachability": {
+          "true_positive_count": 150797,
+          "predicted_count": 240621,
+          "target_count": 192144,
+          "micro": {
+            "precision": 0.6266992490264773,
+            "recall": 0.7848124323424098,
+            "f1": 0.6969001652166881
+          },
+          "per_rollout": {
+            "precision": {
+              "count": 189,
+              "mean": 0.6271327296215861,
+              "std": 0.04889747139745869
+            },
+            "recall": {
+              "count": 189,
+              "mean": 0.7851081279191977,
+              "std": 0.0399464920325326
+            },
+            "f1": {
+              "count": 189,
+              "mean": 0.6954931791321944,
+              "std": 0.0313725597658591
+            }
+          }
+        }
+      }
+    },
+    "matched_mean_graph_nll": 504.6449880448599,
+    "shuffled_mean_graph_nll": 504.6449957953559,
+    "shuffled_minus_matched_mean_graph_nll": 7.750496031746031e-06,
+    "paired_nll_delta_standard_error": 4.198686153993948e-06,
+    "matched_minus_shuffled_mean_cover_f1": 0.0,
+    "paired_cover_f1_delta_standard_error": 0.0
+  },
+  "per_graph": [
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#101",
+      "minimal_atoms": 4,
+      "matched_nll": 442.19451904296875,
+      "eligible_decisions": 1025,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#44",
+      "shuffled_nll": 442.1944885253906,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09664977014554714,
+        "shuffled": 0.09664977014554714,
+        "density": 0.10699564881059544
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#102",
+      "minimal_atoms": 4,
+      "matched_nll": 481.1122741699219,
+      "eligible_decisions": 1183,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#305",
+      "shuffled_nll": 481.1123046875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11227354156536905,
+        "shuffled": 0.11227354156536905,
+        "density": 0.1038643851456142
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#115",
+      "minimal_atoms": 4,
+      "matched_nll": 492.6485900878906,
+      "eligible_decisions": 1173,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#42",
+      "shuffled_nll": 492.6485900878906,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11088575198722816,
+        "shuffled": 0.11088575198722816,
+        "density": 0.09751097003295461
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#117",
+      "minimal_atoms": 2,
+      "matched_nll": 505.5545654296875,
+      "eligible_decisions": 1285,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#327",
+      "shuffled_nll": 505.55462646484375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11559154014806805,
+        "shuffled": 0.11559154014806805,
+        "density": 0.10355684497765455
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#125",
+      "minimal_atoms": 3,
+      "matched_nll": 528.1209106445312,
+      "eligible_decisions": 1281,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#415",
+      "shuffled_nll": 528.1209106445312,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10840921500825329,
+        "shuffled": 0.10840921500825329,
+        "density": 0.08609675430560117
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#129",
+      "minimal_atoms": 6,
+      "matched_nll": 536.3280029296875,
+      "eligible_decisions": 1175,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#15",
+      "shuffled_nll": 536.3280029296875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10500896266853714,
+        "shuffled": 0.10500896266853714,
+        "density": 0.10395854257569587
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#134",
+      "minimal_atoms": 4,
+      "matched_nll": 512.01025390625,
+      "eligible_decisions": 1142,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#98",
+      "shuffled_nll": 512.01025390625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10869331349976015,
+        "shuffled": 0.10869331349976015,
+        "density": 0.11275785963689537
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#139",
+      "minimal_atoms": 5,
+      "matched_nll": 503.6759033203125,
+      "eligible_decisions": 1162,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#510",
+      "shuffled_nll": 503.6759033203125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.0999922534665737,
+        "shuffled": 0.0999922534665737,
+        "density": 0.09189781412003635
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#142",
+      "minimal_atoms": 5,
+      "matched_nll": 523.880126953125,
+      "eligible_decisions": 1242,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#139",
+      "shuffled_nll": 523.880126953125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10642451162028077,
+        "shuffled": 0.10642451162028077,
+        "density": 0.10899930683843274
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#144",
+      "minimal_atoms": 3,
+      "matched_nll": 493.640380859375,
+      "eligible_decisions": 1176,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#96",
+      "shuffled_nll": 493.640380859375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08160477790835928,
+        "shuffled": 0.08160477790835928,
+        "density": 0.10738052026618271
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#15",
+      "minimal_atoms": 6,
+      "matched_nll": 524.8984375,
+      "eligible_decisions": 1176,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#250",
+      "shuffled_nll": 524.8984375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10526457793115486,
+        "shuffled": 0.10526457793115486,
+        "density": 0.11582797647499175
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#150",
+      "minimal_atoms": 8,
+      "matched_nll": 490.756103515625,
+      "eligible_decisions": 1101,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#215",
+      "shuffled_nll": 490.7561340332031,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09085097130543711,
+        "shuffled": 0.09085097130543711,
+        "density": 0.10785563537007768
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#154",
+      "minimal_atoms": 5,
+      "matched_nll": 495.19110107421875,
+      "eligible_decisions": 1237,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#295",
+      "shuffled_nll": 495.19110107421875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08893488872189619,
+        "shuffled": 0.08893488872189619,
+        "density": 0.11494620471819168
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#163",
+      "minimal_atoms": 3,
+      "matched_nll": 503.1663818359375,
+      "eligible_decisions": 1072,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#190",
+      "shuffled_nll": 503.16644287109375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12878579704758453,
+        "shuffled": 0.12878579704758453,
+        "density": 0.11385645036470589
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#164",
+      "minimal_atoms": 7,
+      "matched_nll": 471.17132568359375,
+      "eligible_decisions": 1021,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#447",
+      "shuffled_nll": 471.1713562011719,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1140996715618627,
+        "shuffled": 0.1140996715618627,
+        "density": 0.09619677637372764
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#169",
+      "minimal_atoms": 6,
+      "matched_nll": 513.5408325195312,
+      "eligible_decisions": 1258,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#385",
+      "shuffled_nll": 513.5408935546875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10994857384859569,
+        "shuffled": 0.10994857384859569,
+        "density": 0.1123800342969936
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#173",
+      "minimal_atoms": 5,
+      "matched_nll": 507.20941162109375,
+      "eligible_decisions": 1218,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#5",
+      "shuffled_nll": 507.2093811035156,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10543867926647883,
+        "shuffled": 0.10543867926647883,
+        "density": 0.0822116968045096
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#175",
+      "minimal_atoms": 6,
+      "matched_nll": 518.46240234375,
+      "eligible_decisions": 1168,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#356",
+      "shuffled_nll": 518.46240234375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1129023428617618,
+        "shuffled": 0.1129023428617618,
+        "density": 0.10971818678240697
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#178",
+      "minimal_atoms": 3,
+      "matched_nll": 534.0785522460938,
+      "eligible_decisions": 1289,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#374",
+      "shuffled_nll": 534.07861328125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.07872560968735624,
+        "shuffled": 0.07872560968735624,
+        "density": 0.08228669226230485
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#190",
+      "minimal_atoms": 3,
+      "matched_nll": 475.9912109375,
+      "eligible_decisions": 1024,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#178",
+      "shuffled_nll": 475.9912109375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1448173864726666,
+        "shuffled": 0.1448173864726666,
+        "density": 0.10787670613401533
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#215",
+      "minimal_atoms": 8,
+      "matched_nll": 487.47296142578125,
+      "eligible_decisions": 1094,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#77",
+      "shuffled_nll": 487.47296142578125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12854181586334643,
+        "shuffled": 0.12854181586334643,
+        "density": 0.08847794750127391
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#225",
+      "minimal_atoms": 4,
+      "matched_nll": 541.7503051757812,
+      "eligible_decisions": 1184,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#134",
+      "shuffled_nll": 541.7503051757812,
+      "mean_rollout_cover_f1": {
+        "matched": 0.0819144328099517,
+        "shuffled": 0.0819144328099517,
+        "density": 0.10928310971377068
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#24",
+      "minimal_atoms": 2,
+      "matched_nll": 490.6286926269531,
+      "eligible_decisions": 1166,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#507",
+      "shuffled_nll": 490.628662109375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09385127851459858,
+        "shuffled": 0.09385127851459858,
+        "density": 0.10478195994367738
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#244",
+      "minimal_atoms": 4,
+      "matched_nll": 494.0537414550781,
+      "eligible_decisions": 1168,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#498",
+      "shuffled_nll": 494.0537414550781,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10392242142209292,
+        "shuffled": 0.10392242142209292,
+        "density": 0.06590728002181855
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#250",
+      "minimal_atoms": 6,
+      "matched_nll": 468.40087890625,
+      "eligible_decisions": 1023,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#358",
+      "shuffled_nll": 468.40087890625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12616824616824618,
+        "shuffled": 0.12616824616824618,
+        "density": 0.1289461096012104
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#278",
+      "minimal_atoms": 3,
+      "matched_nll": 490.5549011230469,
+      "eligible_decisions": 1155,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#406",
+      "shuffled_nll": 490.554931640625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10970821308263275,
+        "shuffled": 0.10970821308263275,
+        "density": 0.09957905146036632
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#285",
+      "minimal_atoms": 7,
+      "matched_nll": 514.4027709960938,
+      "eligible_decisions": 1181,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#346",
+      "shuffled_nll": 514.4027709960938,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09746751896553348,
+        "shuffled": 0.09746751896553348,
+        "density": 0.11248125787719428
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#290",
+      "minimal_atoms": 8,
+      "matched_nll": 501.47625732421875,
+      "eligible_decisions": 1376,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#421",
+      "shuffled_nll": 501.47625732421875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08360792709709715,
+        "shuffled": 0.08360792709709715,
+        "density": 0.0995429512292057
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#295",
+      "minimal_atoms": 5,
+      "matched_nll": 440.6951904296875,
+      "eligible_decisions": 1131,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#142",
+      "shuffled_nll": 440.6951904296875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10246944626632186,
+        "shuffled": 0.10246944626632186,
+        "density": 0.10084418505471138
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#296",
+      "minimal_atoms": 3,
+      "matched_nll": 492.1118469238281,
+      "eligible_decisions": 1143,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#144",
+      "shuffled_nll": 492.11181640625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.07732294706923402,
+        "shuffled": 0.07732294706923402,
+        "density": 0.1046211039783178
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#305",
+      "minimal_atoms": 4,
+      "matched_nll": 484.0727233886719,
+      "eligible_decisions": 1244,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#308",
+      "shuffled_nll": 484.07275390625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09474941558669088,
+        "shuffled": 0.09474941558669088,
+        "density": 0.09465671288184689
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#308",
+      "minimal_atoms": 4,
+      "matched_nll": 520.83935546875,
+      "eligible_decisions": 1175,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#115",
+      "shuffled_nll": 520.83935546875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10620656958237944,
+        "shuffled": 0.10620656958237944,
+        "density": 0.10151250928850351
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#319",
+      "minimal_atoms": 2,
+      "matched_nll": 499.5850524902344,
+      "eligible_decisions": 1069,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#398",
+      "shuffled_nll": 499.58502197265625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10094265958013611,
+        "shuffled": 0.10094265958013611,
+        "density": 0.09958602105784105
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#32",
+      "minimal_atoms": 3,
+      "matched_nll": 543.1184692382812,
+      "eligible_decisions": 1249,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#163",
+      "shuffled_nll": 543.118408203125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09287998568375844,
+        "shuffled": 0.09287998568375844,
+        "density": 0.10318484578140023
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#327",
+      "minimal_atoms": 2,
+      "matched_nll": 496.3704833984375,
+      "eligible_decisions": 1130,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#24",
+      "shuffled_nll": 496.3704833984375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11162688513538159,
+        "shuffled": 0.11162688513538159,
+        "density": 0.14181687565308254
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#346",
+      "minimal_atoms": 7,
+      "matched_nll": 538.6294555664062,
+      "eligible_decisions": 1295,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#164",
+      "shuffled_nll": 538.6294555664062,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10717282362649773,
+        "shuffled": 0.10717282362649773,
+        "density": 0.09606249003666507
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#356",
+      "minimal_atoms": 6,
+      "matched_nll": 515.8976440429688,
+      "eligible_decisions": 1209,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#129",
+      "shuffled_nll": 515.8976440429688,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10403268671606457,
+        "shuffled": 0.10403268671606457,
+        "density": 0.10984105044084802
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#358",
+      "minimal_atoms": 6,
+      "matched_nll": 527.3247680664062,
+      "eligible_decisions": 1105,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#169",
+      "shuffled_nll": 527.3247680664062,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12126839898214035,
+        "shuffled": 0.12126839898214035,
+        "density": 0.09746156417193817
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#364",
+      "minimal_atoms": 6,
+      "matched_nll": 518.706298828125,
+      "eligible_decisions": 1286,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#502",
+      "shuffled_nll": 518.706298828125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08834127897419036,
+        "shuffled": 0.08834127897419036,
+        "density": 0.08947389209455714
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#369",
+      "minimal_atoms": 4,
+      "matched_nll": 537.0426025390625,
+      "eligible_decisions": 1195,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#72",
+      "shuffled_nll": 537.0426025390625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12453633323198542,
+        "shuffled": 0.12453633323198542,
+        "density": 0.10235350296124367
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#374",
+      "minimal_atoms": 3,
+      "matched_nll": 496.1152038574219,
+      "eligible_decisions": 1150,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#416",
+      "shuffled_nll": 496.1152038574219,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09898783038664542,
+        "shuffled": 0.09898783038664542,
+        "density": 0.11946758459888034
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#385",
+      "minimal_atoms": 6,
+      "matched_nll": 532.7855834960938,
+      "eligible_decisions": 1266,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#364",
+      "shuffled_nll": 532.7855834960938,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11180555555555556,
+        "shuffled": 0.11180555555555556,
+        "density": 0.09722840571107032
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#398",
+      "minimal_atoms": 2,
+      "matched_nll": 554.1697998046875,
+      "eligible_decisions": 1202,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#117",
+      "shuffled_nll": 554.1697998046875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09600624721106649,
+        "shuffled": 0.09600624721106649,
+        "density": 0.10459223062305217
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#406",
+      "minimal_atoms": 3,
+      "matched_nll": 496.9421081542969,
+      "eligible_decisions": 1376,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#125",
+      "shuffled_nll": 496.9421081542969,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08197143969744704,
+        "shuffled": 0.08197143969744704,
+        "density": 0.09601932045303131
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#415",
+      "minimal_atoms": 3,
+      "matched_nll": 498.8772888183594,
+      "eligible_decisions": 1167,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#296",
+      "shuffled_nll": 498.8772888183594,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11806352359475365,
+        "shuffled": 0.11806352359475365,
+        "density": 0.0851802393045331
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#416",
+      "minimal_atoms": 3,
+      "matched_nll": 518.3414306640625,
+      "eligible_decisions": 1140,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#278",
+      "shuffled_nll": 518.3414306640625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12007864763962327,
+        "shuffled": 0.12007864763962327,
+        "density": 0.10608923523984308
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#42",
+      "minimal_atoms": 4,
+      "matched_nll": 481.62127685546875,
+      "eligible_decisions": 1178,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#244",
+      "shuffled_nll": 481.6213073730469,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10093944226271108,
+        "shuffled": 0.10093944226271108,
+        "density": 0.09996035867794523
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#421",
+      "minimal_atoms": 8,
+      "matched_nll": 536.3646240234375,
+      "eligible_decisions": 1295,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#150",
+      "shuffled_nll": 536.3646240234375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1184858136287154,
+        "shuffled": 0.1184858136287154,
+        "density": 0.1160750499700909
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#424",
+      "minimal_atoms": 5,
+      "matched_nll": 534.2899780273438,
+      "eligible_decisions": 1232,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#438",
+      "shuffled_nll": 534.2900390625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10904843145204575,
+        "shuffled": 0.10904843145204575,
+        "density": 0.10325452567614996
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#438",
+      "minimal_atoms": 5,
+      "matched_nll": 471.05645751953125,
+      "eligible_decisions": 1169,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#488",
+      "shuffled_nll": 471.0565185546875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10251319055313668,
+        "shuffled": 0.10251319055313668,
+        "density": 0.08720396343039417
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#44",
+      "minimal_atoms": 4,
+      "matched_nll": 477.6937255859375,
+      "eligible_decisions": 1031,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#225",
+      "shuffled_nll": 477.6937255859375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10207412250591798,
+        "shuffled": 0.10207412250591798,
+        "density": 0.10509150884239349
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#447",
+      "minimal_atoms": 7,
+      "matched_nll": 507.8324890136719,
+      "eligible_decisions": 1283,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#285",
+      "shuffled_nll": 507.83251953125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.0859187295955367,
+        "shuffled": 0.0859187295955367,
+        "density": 0.09813916388673344
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#488",
+      "minimal_atoms": 5,
+      "matched_nll": 503.06787109375,
+      "eligible_decisions": 1107,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#173",
+      "shuffled_nll": 503.0679016113281,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10987186221925353,
+        "shuffled": 0.10987186221925353,
+        "density": 0.11611847486149657
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#498",
+      "minimal_atoms": 4,
+      "matched_nll": 524.7483520507812,
+      "eligible_decisions": 1210,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#101",
+      "shuffled_nll": 524.748291015625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.12235587355940697,
+        "shuffled": 0.12235587355940697,
+        "density": 0.09579320550200787
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#5",
+      "minimal_atoms": 5,
+      "matched_nll": 504.6165466308594,
+      "eligible_decisions": 1315,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#154",
+      "shuffled_nll": 504.616455078125,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08003963289380839,
+        "shuffled": 0.08003963289380839,
+        "density": 0.10842712842712843
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#502",
+      "minimal_atoms": 6,
+      "matched_nll": 512.777587890625,
+      "eligible_decisions": 1304,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#175",
+      "shuffled_nll": 512.777587890625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.08445874886771387,
+        "shuffled": 0.08445874886771387,
+        "density": 0.10925526759100275
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#507",
+      "minimal_atoms": 2,
+      "matched_nll": 495.421875,
+      "eligible_decisions": 1129,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#319",
+      "shuffled_nll": 495.421875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.09783539731492565,
+        "shuffled": 0.09783539731492565,
+        "density": 0.11049536782435805
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#510",
+      "minimal_atoms": 5,
+      "matched_nll": 527.6849365234375,
+      "eligible_decisions": 1259,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#424",
+      "shuffled_nll": 527.6849365234375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1230119253773504,
+        "shuffled": 0.1230119253773504,
+        "density": 0.12195815113321329
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#72",
+      "minimal_atoms": 4,
+      "matched_nll": 513.468017578125,
+      "eligible_decisions": 1123,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#78",
+      "shuffled_nll": 513.4681396484375,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1480265139227848,
+        "shuffled": 0.1480265139227848,
+        "density": 0.1053979339444202
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#77",
+      "minimal_atoms": 8,
+      "matched_nll": 515.876220703125,
+      "eligible_decisions": 1156,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#290",
+      "shuffled_nll": 515.8762817382812,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1044249341363669,
+        "shuffled": 0.1044249341363669,
+        "density": 0.11041861616657667
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#78",
+      "minimal_atoms": 4,
+      "matched_nll": 487.84979248046875,
+      "eligible_decisions": 1126,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#102",
+      "shuffled_nll": 487.84979248046875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.11536752764049536,
+        "shuffled": 0.11536752764049536,
+        "density": 0.0847336832963878
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#95",
+      "minimal_atoms": 1,
+      "matched_nll": 511.80633544921875,
+      "eligible_decisions": 1143,
+      "mean_rollout_cover_f1": {
+        "matched": 0.1134603114154622,
+        "density": 0.08955974842767296
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#96",
+      "minimal_atoms": 3,
+      "matched_nll": 456.69720458984375,
+      "eligible_decisions": 1067,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#32",
+      "shuffled_nll": 456.697265625,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10512961573726765,
+        "shuffled": 0.10512961573726765,
+        "density": 0.12310354166632549
+      }
+    },
+    {
+      "target": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#98",
+      "minimal_atoms": 4,
+      "matched_nll": 487.5701904296875,
+      "eligible_decisions": 1074,
+      "latent_source": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#369",
+      "shuffled_nll": 487.5701904296875,
+      "mean_rollout_cover_f1": {
+        "matched": 0.10920873435076905,
+        "shuffled": 0.10920873435076905,
+        "density": 0.11807173301705438
+      }
+    }
+  ],
+  "run": {
+    "variant": "cover-step-mlp",
+    "training_seed": 29,
+    "device": "cpu",
+    "torch_threads": 1,
+    "commit": "5690f1ebb421f1ff87aeab1f3514d949d8886786",
+    "versions": {
+      "python": "3.12.12",
+      "torch": "2.9.1",
+      "pyg": "2.7.0",
+      "numpy": "2.3.5",
+      "zarr": "3.1.5"
+    },
+    "trainable_parameters": 2609,
+    "split_counts": {
+      "train": 384,
+      "validation": 64,
+      "test": 64
+    },
+    "pilot_split_sha256": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5",
+    "epochs": 12,
+    "selected_epoch_one_based": 6,
+    "selected_validation_mean_graph_nll": 505.19513177871704,
+    "checkpoint": "runs/cover-step-mlp/29/causal_set_autoencoder_2026-12-02_06-11-13/model_checkpoints/model__5_current_best.pt",
+    "config": "runs/cover-step-mlp/29/causal_set_autoencoder_2026-12-02_06-11-13/config.yaml",
+    "training_mean_std_by_epoch": [
+      [
+        525.1732788085938,
+        66.30760192871094
+      ],
+      [
+        505.5447692871094,
+        7.2031474113464355
+      ],
+      [
+        505.771240234375,
+        6.774123668670654
+      ],
+      [
+        505.53515625,
+        8.198922157287598
+      ],
+      [
+        505.6136169433594,
+        6.92119836807251
+      ],
+      [
+        505.5462341308594,
+        6.440329551696777
+      ],
+      [
+        505.1180114746094,
+        7.295788764953613
+      ],
+      [
+        505.1409606933594,
+        6.565828323364258
+      ],
+      [
+        505.0959777832031,
+        6.449807643890381
+      ],
+      [
+        505.1690979003906,
+        7.33344841003418
+      ],
+      [
+        505.4685974121094,
+        6.424906253814697
+      ],
+      [
+        505.5863342285156,
+        5.791175842285156
+      ]
+    ],
+    "validation_history": [
+      [
+        505.5303807258606,
+        20.952913806862945
+      ],
+      [
+        506.22905683517456,
+        21.090534395053535
+      ],
+      [
+        505.5373373031616,
+        20.94638297629829
+      ],
+      [
+        505.61451864242554,
+        20.941483065991314
+      ],
+      [
+        505.70393228530884,
+        21.00070162023289
+      ],
+      [
+        505.19513177871704,
+        20.76265612907154
+      ],
+      [
+        506.2235007286072,
+        20.72378357145412
+      ],
+      [
+        505.26196575164795,
+        20.681553264209498
+      ],
+      [
+        505.258572101593,
+        20.67720774574378
+      ],
+      [
+        505.40950870513916,
+        20.693835536272495
+      ],
+      [
+        506.2819981575012,
+        20.926272644275738
+      ],
+      [
+        505.33243894577026,
+        20.67960972934594
+      ]
+    ],
+    "rollout_seed": 17,
+    "rollouts_per_graph": 3,
+    "shuffle_seed": 137,
+    "wall_seconds": {
+      "setup": 6.793107582983794,
+      "training_and_validation": 92.82517970900517,
+      "test": 3.7920249580056407,
+      "total": 103.41031241699238
+    }
+  }
+}

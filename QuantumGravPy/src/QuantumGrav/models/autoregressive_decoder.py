@@ -42,7 +42,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 - latent vector z.
                 - optional normalized child step t / (N - 1), where N is the
                   known total size and t is the zero-based child index,
-                - optional learned scalar from the mean of existing node states.
+                - optional learned scalar from the mean of existing node states,
+                - optional candidate birth index i / (N - 1).
             For t candidates the head returns a tensor of shape [t] or [t, 1].
 
         • decoder_init:
@@ -142,6 +143,12 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
                 "description": "Append a learned scalar from the mean of existing node states."
             },
 
+            "parent_birth_position": {
+                "type": "boolean",
+                "default": False,
+                "description": "Append the candidate birth index i / (N - 1) as the last input.",
+            },
+
             "decoder_init_type": {
                 "description": "Optional initialization network mapping latent → decoder hidden state.",
                 "anyOf": [{"type": "null"}, {}]
@@ -203,6 +210,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         *,
         parent_step_context: bool = False,
         parent_prefix_context: bool = False,
+        parent_birth_position: bool = False,
     ):
         """
         Initialize an autoregressive decoder.
@@ -229,6 +237,10 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             Append one learned feature from the existing node states. The
             supplied head must accept this extra column after any step feature.
             
+            parent_birth_position: bool = False
+            Append one normalized candidate birth index as the last input.
+            The supplied head must accept this extra column.
+
             decoder_init_type: type | torch.nn.Module | None = None
             Optional class for initializing decoder state.
             decoder_init_args: Sequence[Any] | None = None
@@ -270,6 +282,9 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         self.parent_step_context = parent_step_context
         if not isinstance(parent_prefix_context, bool):
             raise TypeError("parent_prefix_context must be a bool.")
+        if not isinstance(parent_birth_position, bool):
+            raise TypeError("parent_birth_position must be a bool.")
+        self.parent_birth_position = parent_birth_position
 
         object.__setattr__(self, "decoder_init_type", decoder_init_type)
         self.decoder_init_args = decoder_init_args
@@ -496,6 +511,11 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
         ancestors = torch.zeros((N_max, N_max), dtype=torch.bool, device=h0.device)
         decision_count = 0
 
+        if self.parent_birth_position and N_max > 1:
+            position_dtype = torch.float64 if z.dtype == torch.float64 else torch.float32
+            birth_positions = torch.arange(N_max - 1, device=z.device, dtype=position_dtype)
+            birth_positions = (birth_positions / (N_max - 1)).to(z.dtype).unsqueeze(1)
+
         for t in range(1, N_max):
             previous_states = torch.stack(node_states, dim=0)
             parent_inputs = [previous_states, z.expand(t, -1)]
@@ -504,6 +524,8 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             if self.prefix_projection is not None:
                 context = self.prefix_projection(previous_states.mean(dim=0)).tanh()
                 parent_inputs.append(context.expand(t, 1))
+            if self.parent_birth_position:
+                parent_inputs.append(birth_positions[:t])
             parent_mlp_in = torch.cat(parent_inputs, dim=1)
             logits = self.parent_logit_mlp(parent_mlp_in)
             if not isinstance(logits, torch.Tensor) or logits.shape not in ((t,), (t, 1)):
@@ -664,6 +686,7 @@ class AutoregressiveDecoder(torch.nn.Module, base.Configurable):
             parent_logit_mlp_kwargs=pl_kwargs,
             parent_step_context=config.get("parent_step_context", False),
             parent_prefix_context=config.get("parent_prefix_context", False),
+            parent_birth_position=config.get("parent_birth_position", False),
 
             decoder_init_type=init_type,
             decoder_init_args=init_args,

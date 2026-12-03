@@ -1,0 +1,83 @@
+{
+  "split": "train",
+  "pilot_split_sha256": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5",
+  "atom_count": 64,
+  "training_stratum_size": 90,
+  "selection_seed": 137,
+  "shuffle_seed": 139,
+  "rollout_seed": 17,
+  "graphs": [
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#33",
+      "minimal_atoms": 5,
+      "cover_links": 167,
+      "ordered_cover_sha256": "683fb6675cfa383e537be0e23b5df79f6c2df43eb8eb8b925c47bd2683ec995e",
+      "shuffled_index": 6,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#433",
+      "rollout_seed": 780729585
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#501",
+      "minimal_atoms": 5,
+      "cover_links": 187,
+      "ordered_cover_sha256": "d8865011c109d64d2f1eb589aed1db86a21f730269aa4df24e91641a49a47383",
+      "shuffled_index": 3,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#3",
+      "rollout_seed": 1478473094
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#284",
+      "minimal_atoms": 5,
+      "cover_links": 199,
+      "ordered_cover_sha256": "03192607111d68171f2ee180a339f6486151fd0e96df9d17b464501ad248d070",
+      "shuffled_index": 1,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#501",
+      "rollout_seed": 1670161721
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#3",
+      "minimal_atoms": 5,
+      "cover_links": 168,
+      "ordered_cover_sha256": "5cde6507feaabae0512b2e22bcbdddae6970346f2439ab095c53285474b7dd7c",
+      "shuffled_index": 5,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#440",
+      "rollout_seed": 1317787565
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#298",
+      "minimal_atoms": 5,
+      "cover_links": 193,
+      "ordered_cover_sha256": "f896610571720db41c3b5d16e68b6e8d7d0a9e4496f7b1aff965ba886260171a",
+      "shuffled_index": 2,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#284",
+      "rollout_seed": 1761895455
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#440",
+      "minimal_atoms": 5,
+      "cover_links": 196,
+      "ordered_cover_sha256": "6cb30934725cb652c4d425545d3ac3a4a0ed0e006e40f49ef86405a4ec129634",
+      "shuffled_index": 7,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#428",
+      "rollout_seed": 442355239
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#433",
+      "minimal_atoms": 5,
+      "cover_links": 179,
+      "ordered_cover_sha256": "10b5aa265fca3d85fe05076da4a9a90dd7a70c8fa79b8132b4f88fec302209dd",
+      "shuffled_index": 4,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#298",
+      "rollout_seed": 942749612
+    },
+    {
+      "sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#428",
+      "minimal_atoms": 5,
+      "cover_links": 164,
+      "ordered_cover_sha256": "8f3ffbe7daa8faf3f35b6e3c64d440e66a3925efcfcf4f200c000e1db5910725",
+      "shuffled_index": 0,
+      "shuffled_sample_id": "/private/tmp/quantumgrav-autoencoder-audit-fixes/experiments/minkowski64-pilot/sprinklings.zarr#33",
+      "rollout_seed": 557304705
+    }
+  ]
+}

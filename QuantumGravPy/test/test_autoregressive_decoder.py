@@ -1699,3 +1699,46 @@ def test_parent_prefix_context_changes_after_the_first_accepted_link():
         torch.testing.assert_close(lhs, rhs)
     assert empty_logits[2][0, 0] == 0
     assert suffix_logits[2][0, 0] > 0
+
+
+def test_parent_birth_position_distinguishes_roots_in_scoring_and_sampling():
+    config = {
+        "gru_args": [2, 2],
+        "parent_logit_mlp_type": torch.nn.Linear,
+        "parent_logit_mlp_args": [5, 1],
+        "parent_step_context": True,
+    }
+    legacy = QG.models.AutoregressiveDecoder.from_config(config).eval()
+    assert legacy.parent_birth_position is False
+    decoder = QG.models.AutoregressiveDecoder.from_config(
+        dict(config, parent_birth_position=True, parent_logit_mlp_args=[6, 1])
+    ).eval()
+    head = decoder.parent_logit_mlp
+    with torch.no_grad():
+        head.weight.copy_(torch.tensor([[0.0, 0.0, 0.0, 0.0, 2.0, 3.0]]))
+        head.bias.fill_(-100)
+
+    z = torch.zeros(2)
+    empty = torch.zeros((4, 4), dtype=torch.bool)
+    legacy.score(z, empty)
+    traces = []
+
+    def record(_module, inputs, output):
+        traces.append((inputs[0].clone(), output.clone()))
+
+    with torch.no_grad(), head.register_forward_hook(record):
+        score = decoder.score(z, empty)
+        scored = traces.copy()
+        traces.clear()
+        links, _, _ = decoder(z, atom_count=4, generator=torch.Generator().manual_seed(7))
+
+    assert links._nnz() == 0
+    assert score.decision_count == 6
+    inputs, logits = scored[1]
+    torch.testing.assert_close(inputs[0, :-1], inputs[1, :-1])
+    torch.testing.assert_close(inputs[:, -2], torch.full((2,), 2 / 3))
+    torch.testing.assert_close(inputs[:, -1], torch.tensor([0.0, 1 / 3]))
+    torch.testing.assert_close(logits[1] - logits[0], torch.ones(1))
+    for (score_inputs, score_logits), (sample_inputs, sample_logits) in zip(scored, traces, strict=True):
+        torch.testing.assert_close(score_inputs, sample_inputs)
+        torch.testing.assert_close(score_logits, sample_logits)

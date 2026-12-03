@@ -1,0 +1,31 @@
+decoder:
+  gru_args:
+  - 16
+  - 16
+  gru_kwargs:
+    dtype: float32
+  parent_logit_mlp_type: !pyobject 'QuantumGrav.models.linear_sequential.LinearSequential'
+  parent_logit_mlp_args:
+  - - - 34
+      - 16
+    - - 16
+      - 1
+  - - !pyobject 'torch.nn.modules.activation.Tanh'
+    - !pyobject 'torch.nn.modules.linear.Identity'
+  parent_step_context: true
+  parent_birth_position: true
+run:
+  seed: 7
+  updates_per_arm: 1000
+  batch_size: 8
+  optimizer: Adam
+  learning_rate: 0.003
+  rollouts_per_graph: 32
+  latent_initialization_std: 0.1
+  shared_latent_initialization: first individual draw
+  device: cpu
+  torch_threads: 1
+  torch_version: 2.9.1
+  commit: 5690f1ebb421f1ff87aeab1f3514d949d8886786
+  parent_birth_position: true
+  initial_max_candidate_logit_difference: 4.470348358154297e-08

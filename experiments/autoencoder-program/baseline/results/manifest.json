@@ -1,0 +1,116 @@
+{
+  "audit_base": "5690f1ebb421f1ff87aeab1f3514d949d8886786",
+  "audit_source_sha256": {
+    "QuantumGravPy/src/QuantumGrav/__init__.py": "65e8a7c385b1f0eada4fff50b9dc2ca5a57f7cfad3d372671fded3aaa9f14108",
+    "QuantumGravPy/src/QuantumGrav/base.py": "efca68f87166876983f7c63f2df817e6624a971b13a8feff58ab39f4c2844227",
+    "QuantumGravPy/src/QuantumGrav/config_utils.py": "0ab9600a137abf68f7d062ecfc1ad13c4900f7e8697a57a5d4ba2039bab21809",
+    "QuantumGravPy/src/QuantumGrav/dataset_base.py": "7c631796a62b230abb047e84fdfec00ba4fd272c4e6344cf37bc3bf459dba706",
+    "QuantumGravPy/src/QuantumGrav/dataset_ondisk.py": "ffd33ed5f62155920ced3795e6c477e158cd8bf5d53e177656d0751104ec56be",
+    "QuantumGravPy/src/QuantumGrav/early_stopping.py": "3e069e97ee398bed5d678a41d540d57d68397984d63896810f2fe18c7fced369",
+    "QuantumGravPy/src/QuantumGrav/evaluate.py": "c76e7fa8adfc3f55120b754e44c9cfdd84935896b14f3fafc403e6c51c25da8a",
+    "QuantumGravPy/src/QuantumGrav/gnn_model.py": "9b04a106c4d61bbf49ee58a28c6a17391844659d919e84a1aa95dcc1785735c7",
+    "QuantumGravPy/src/QuantumGrav/julia_worker.py": "b432e7eea8eeedad53e3abfbf69a85596a1c4c945a3751141f043203ecb59d1d",
+    "QuantumGravPy/src/QuantumGrav/load_zarr.py": "9ad0161e60bbf9e4f836f932bf726f3a616641d9b242c3d59c9b43c78703aa9b",
+    "QuantumGravPy/src/QuantumGrav/models/__init__.py": "83019e46341ee22a10fd6d58123a395102487541d9a462ce252929e3b6eeb75a",
+    "QuantumGravPy/src/QuantumGrav/models/autoregressive_decoder.py": "6a7163ac8a67addab4b3be40f216f6402eb65a4dfb4fd8f7f0603b6be4f10abf",
+    "QuantumGravPy/src/QuantumGrav/models/causal_set_autoencoder.py": "a2a628325fad93e3325aa499a69d604d0e605995f1380e157fae15efee723c95",
+    "QuantumGravPy/src/QuantumGrav/models/embedding_to_latent.py": "0572690f220da862f3042ad45eaef2e022446dcb86a7225db84cf4b52a827ef7",
+    "QuantumGravPy/src/QuantumGrav/models/gnn_block.py": "5cbe8b0470dd32157650f0b1eb76e302e2a152a0a7bbcc15d8fbf70f515b3988",
+    "QuantumGravPy/src/QuantumGrav/models/linear_sequential.py": "852ccce0b15a624fddba2a6f9177b1b8e9843dd7e48c76f61d0b99403ab5e32f",
+    "QuantumGravPy/src/QuantumGrav/models/node_update_GRU.py": "9c140cac445440f35e44726f390c17af34b2b9fb5eb514872564c2fea7b646d6",
+    "QuantumGravPy/src/QuantumGrav/models/skipconnection.py": "966cf1649d367520e3271e7c893dfc278fe151ebf41aa16b750c7e391b606394",
+    "QuantumGravPy/src/QuantumGrav/reconstruction_data.py": "2036a4e5c7ba155e995c71f35ba78928b25ea1deb91455c427cfd8492c3af4be",
+    "QuantumGravPy/src/QuantumGrav/reconstruction_evaluation.py": "a8e217f1102e17b8c70305c46f2ee4dad7597fb2c53fa8b1d1ab569c41614064",
+    "QuantumGravPy/src/QuantumGrav/reconstruction_splits.py": "d4db57e1d8bd603c40f42a4baa30c8990dd0c79873d890d0e832ceefaf47428c",
+    "QuantumGravPy/src/QuantumGrav/train.py": "5b70a7ecdbb1848f13500f145609b44b213a57243d223455f2515f780e8e1e3e",
+    "QuantumGravPy/src/QuantumGrav/train_ddp.py": "4973054603da878f0d2bc2dbc284586fc3b2060fd5b8810d6db69fbfa00d7ca8",
+    "QuantumGravPy/src/QuantumGrav/utils.py": "9de72eb4792e4f14e4c4d95121adb5427204adae81db209713ede73743b79934"
+  },
+  "historical_source_sha256": {
+    "analysis/atom_tables/autoencoder/evaluate_decoding.py": "c89c83463c856b0da936259e5ad24d09a65b6a69d747c0e0ed8d607b82885f1f",
+    "analysis/atom_tables/autoencoder/test_parent_scorer.py": "50b967974abb70c6b35072d1f565a62449386cc5172d173d789c8c8c497a08e4",
+    "analysis/atom_tables/autoencoder/train.py": "ffa73e256c91bc68caa829e16e0f47399c276710e6c12f3b28c8078e1014655b",
+    "analysis/atom_tables/run.py": "d296788b462468c96b2fc61f610eb39a39db98714282c88e3ad166bc5a21a152",
+    "analysis/birth_position_prefix/evaluate.py": "b08b10efaf056b955c231271ab0e0ce28462856fd68277b423b2f394d62562ce"
+  },
+  "runner_sha256": "441ad04bfb6b9162b64876d52d3039d38bdbc703e5493f478f63fb914b614e2a",
+  "environment": {
+    "python": "3.12.12 (main, Oct  9 2025, 11:07:00) [Clang 17.0.0 (clang-1700.4.4.1)]",
+    "platform": "macOS-26.3.1-arm64-arm-64bit",
+    "packages": {
+      "torch": "2.9.1",
+      "torch-geometric": "2.7.0",
+      "numpy": "2.3.5",
+      "PyYAML": "6.0.3",
+      "zarr": "3.1.5",
+      "jsonschema": "4.25.1"
+    },
+    "device": "cpu",
+    "threads": 1,
+    "interop_threads": 1,
+    "deterministic": true
+  },
+  "pilot_metadata_sha256": {
+    "split.json": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5",
+    "seeds.json": "d9d9f2136df5606f222caf793b5d6c5d5df3ce85d7067305d2393beb4fb836e4",
+    "generate.jl": "473b79a628389447e0a2f08e96fe767ba85db21d494b6895554dd545d7196a75",
+    "generation-provenance.txt": "ce1de9ca20d6bda2e5edffb255bb1a68838b1db6777efdb79284e8129fb11b27"
+  },
+  "links_bin_sha256_recorded_in_generator_provenance": "f58c4da5a7927d52687af17dd1176b40a7bf79efa80e567b3d7f45854ff3cb35",
+  "links_bin_verification": "384 train and 64 development decoded and checked against split fingerprints. Whole-file hash inherited because hashing would read excluded payloads.",
+  "split_schema": "qg-reconstruction-split-v1",
+  "split_seed": 109,
+  "ordering": "topological-stored-row-tiebreak",
+  "generator": "CausalSets.jl 1.0.1, Xoshiro, 1+1D Minkowski causal diamond",
+  "isomorphism_check": "Exact ordered covers only. No unlabeled graph isomorphism search.",
+  "runs": {
+    "7": {
+      "settings": {
+        "seed": 7,
+        "epochs": 120,
+        "batch_size": 32,
+        "learning_rate": 0.003,
+        "gradient_clip_norm": 10,
+        "hidden_width": 48,
+        "code_width": 16,
+        "query_key_width": 16,
+        "split_sha256": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5"
+      },
+      "source_epoch": 118,
+      "historical_input_sha256": {
+        "analysis/atom_tables/autoencoder/results/7/settings.json": "038c4a8ede5ce20375f05aba088a1b5b163c3e7b8b357ebd7678543dadf6dda0",
+        "analysis/atom_tables/autoencoder/results/7/decoder.yaml": "f61185f8d539ca97b7e2454044284c32e7bd7578a4b0bfe3ff1bfae77ce3e182",
+        "analysis/atom_tables/autoencoder/results/7/split.json": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5",
+        "analysis/atom_tables/autoencoder/results/7/ordered_fold_ids.json": "cf49e6a5e2795c045306cdec41b0e6c546a71529afd96016b453c98e4b44c7f6",
+        "analysis/atom_tables/autoencoder/results/7/full/checkpoint.pt": "febe52b4088b09dba3f75a42b3df38dedede65034610b4f4c4b0dd571ce15ba5",
+        "analysis/atom_tables/autoencoder/results/7/full/train_codes.pt": "c0f5fa637488ed7f4b43e4298f41b3aec42b95afaa73b31c4a5cb086ce184983"
+      },
+      "equal_initial_residuals_train_and_development": true,
+      "archived_train_codes_equal": true
+    },
+    "17": {
+      "settings": {
+        "seed": 17,
+        "epochs": 120,
+        "batch_size": 32,
+        "learning_rate": 0.003,
+        "gradient_clip_norm": 10,
+        "hidden_width": 48,
+        "code_width": 16,
+        "query_key_width": 16,
+        "split_sha256": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5"
+      },
+      "source_epoch": 118,
+      "historical_input_sha256": {
+        "analysis/atom_tables/autoencoder/results/17/settings.json": "f90cdc651d6fedd839abfd9ffb165193c6bbc0c95c5b1471915194f848fcb4dc",
+        "analysis/atom_tables/autoencoder/results/17/decoder.yaml": "f61185f8d539ca97b7e2454044284c32e7bd7578a4b0bfe3ff1bfae77ce3e182",
+        "analysis/atom_tables/autoencoder/results/17/split.json": "6086f256266f92282f5d50e0fd09082d5052a8f0f15f2cd5f88d84bac9e64cc5",
+        "analysis/atom_tables/autoencoder/results/17/ordered_fold_ids.json": "cf49e6a5e2795c045306cdec41b0e6c546a71529afd96016b453c98e4b44c7f6",
+        "analysis/atom_tables/autoencoder/results/17/full/checkpoint.pt": "7504f53f69c8d88dc2071edbcbfa8aa3b449e4646adfbc6d5e465fd6bb7aac7e",
+        "analysis/atom_tables/autoencoder/results/17/full/train_codes.pt": "890f4c9377a8975bff105a552f08626d2695f7cb1ba4f4e2d5af8b7950fe289a"
+      },
+      "equal_initial_residuals_train_and_development": true,
+      "archived_train_codes_equal": true
+    }
+  }
+}

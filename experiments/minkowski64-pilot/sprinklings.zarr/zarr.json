@@ -1,0 +1,8 @@
+{
+  "attributes": {
+    "schema": "qg-reconstruction-padded-v1",
+    "matrix_orientation": "source_row_destination_column"
+  },
+  "zarr_format": 3,
+  "node_type": "group"
+}

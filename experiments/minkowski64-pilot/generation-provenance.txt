@@ -1,0 +1,12 @@
+CausalSetZoology checkout 0eb90c289033ce8fff00a440a13c86bf6a73588e
+79d241589dcab5c79e76f24d52ea2e874dfac6461afcef5808c26ca55e305c3e  /Users/fabianwagner/Desktop/git_projects/Causal sets/CausalSetZoology/Manifest.toml
+21f16e7bb965b4d20e32b0d71427448dd72348cba40506e980dffc6204a77e89  /Users/fabianwagner/Desktop/git_projects/Causal sets/CausalSetZoology/src/CausalSetZoology.jl
+86e7e96ae25e1ad3485bee9873667397ced1af4cdb91f3a6bc567320adcedf62  /Users/fabianwagner/Desktop/git_projects/Causal sets/CausalSetZoology/src/data_generation/SparseLinksCauset.jl
+f58c4da5a7927d52687af17dd1176b40a7bf79efa80e567b3d7f45854ff3cb35  experiments/minkowski64-pilot/links.bin
+[[deps.CausalSets]]
+deps = ["Distributions", "Random", "SpecialFunctions"]
+git-tree-sha1 = "f0b4a53149b5f13fa90bf5a03fe2bb5e0cd5e33d"
+repo-rev = "main"
+repo-url = "https://codeberg.org/cyclopentane/CausalSets.jl"
+uuid = "2cd3ca5d-4cd6-4e37-88b9-1a897f702e70"
+version = "1.0.1"

@@ -839,6 +839,12 @@ so a linear head with both features uses `parent_logit_mlp_args: [10, 1]`
 in the example configuration. The prefix updates only after the decoder has
 processed the current child's links.
 
+Set `model.decoder.parent_birth_position: true` to append the candidate's
+zero-based birth index `i / (N - 1)` after all other inputs. Increase the head's
+input width by one for this feature. For example, the linear head uses
+`parent_logit_mlp_args: [10, 1]` with the child step and candidate birth position
+enabled. Scoring and sampling use the same feature. The default is `false`.
+
 
 ### Variational causal-set autoencoder
 

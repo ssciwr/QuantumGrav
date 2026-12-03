@@ -1,0 +1,64 @@
+model:
+  name: causal_set_autoencoder
+  model_class: !pyobject QuantumGrav.models.CausalSetAutoencoder
+  config_version: 1
+  score_semantics: exact-cover-set-v1
+  encoder:
+    in_dim: 1
+    out_dim: 16
+    dropout: 0.0
+    with_skip: false
+    gnn_layer_type: !pyobject torch_geometric.nn.SAGEConv
+    normalizer_type: !pyobject torch.nn.Identity
+    activation_type: !pyobject torch.nn.Tanh
+  latent:
+    pooling_layers:
+      - [!pyobject torch_geometric.nn.global_mean_pool, null, null]
+    aggregate_pooling_type: !pyobject QuantumGrav.utils.cat1
+    bottleneck_type: !pyobject torch.nn.Linear
+    bottleneck_args: [16, 16]
+  decoder:
+    gru_args: [16, 16]
+    gru_kwargs:
+      dtype: float32
+    parent_logit_mlp_type: !pyobject torch.nn.Linear
+    parent_logit_mlp_args: [32, 1]
+training:
+  device: cpu
+  seed: 7
+  path: runs
+  batch_size: 16
+  shuffle: true
+  pin_memory: false
+  learning_rate: 0.035
+  num_epochs: 12
+validation:
+  batch_size: 16
+  shuffle: false
+  pin_memory: false
+testing:
+  batch_size: 16
+  shuffle: false
+  pin_memory: false
+data:
+  schema: qg-reconstruction-padded-v1
+  encoder_connectivity: links
+  node_features: []
+comparison:
+  training_seeds: [7, 17, 29]
+  rollout_seed: 17
+  shuffle_seed: 137
+  rollouts_per_graph: 3
+  variants:
+    constant-linear:
+      node_features: []
+      head: linear
+    cover-linear:
+      node_features: [incoming_degree, outgoing_degree, past_link_depth, future_link_depth]
+      head: linear
+    constant-step-mlp:
+      node_features: []
+      head: step-mlp
+    cover-step-mlp:
+      node_features: [incoming_degree, outgoing_degree, past_link_depth, future_link_depth]
+      head: step-mlp

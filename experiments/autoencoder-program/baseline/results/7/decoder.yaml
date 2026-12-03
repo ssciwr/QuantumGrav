@@ -1,0 +1,16 @@
+decoder:
+  gru_args:
+  - 16
+  - 16
+  gru_kwargs:
+    dtype: float32
+  parent_logit_mlp_type: !pyobject 'QuantumGrav.models.linear_sequential.LinearSequential'
+  parent_logit_mlp_args:
+  - - - 34
+      - 16
+    - - 16
+      - 1
+  - - !pyobject 'torch.nn.modules.activation.Tanh'
+    - !pyobject 'torch.nn.modules.linear.Identity'
+  parent_step_context: true
+  parent_birth_position: true
