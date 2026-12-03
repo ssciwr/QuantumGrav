@@ -1,6 +1,6 @@
 # E0023 result: weight averaging over the E0022 continuation
 
-**Decision: promoted. EMA attribution remains uncertain. Pending batch-05 review.** The EMA candidate gained +0.0063169 mean development F1 over E0019, with interval [0.0035725, 0.0090202]. Both seeds favored it and every check passed, which meets the standard rule. E0023 becomes the incumbent at 0.8588785 and the consecutive valid non-improvement count resets to 0.
+**Decision: promoted, cleared by batch-05 review. EMA attribution not established.** The EMA candidate gained +0.0063169 mean development F1 over E0019, with interval [0.0035725, 0.0090202]. Both seeds favored it and every check passed, which meets the standard rule. E0023 becomes the incumbent at 0.8588785 and the consecutive valid non-improvement count resets to 0.
 
 The gain is cumulative over three blocks since E0019: the E0020 control, E0021 and E0022 blocks, with averaging over the third. On the identical trajectory, the averaging alone added +0.0014139 over E0022's raw selection, and its interval [−0.0002408, 0.0030442] spans zero. This matches the E0016/E0019 precedent of cumulative promotion with uncertain attribution of the final step.
 
