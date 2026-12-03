@@ -1,0 +1,74 @@
+"""Seal E0034 outputs on the external archive after a valid non-promoting result."""
+import hashlib, json, os, pathlib, sys, time
+
+HERE=pathlib.Path(__file__).resolve().parent
+REPO=HERE.parents[3]
+EXPECTED_PLAN='8474ff858e771c6846a3824f90c88f68968cee472162b962001e1ffd7306d8c9'
+EXPECTED_E33_MANIFEST='bbc30da0edaedb972099207386fc856adea4c47dc5ca82e1739cba9516678c98'
+EXPECTED_DATA_MANIFEST='b4598dd45995b151081a00228f8211b520582b668cf52ee984d7201f4c14fa1e'
+
+def sha(path):
+    h=hashlib.sha256()
+    with pathlib.Path(path).open('rb') as f:
+        for b in iter(lambda:f.read(1024*1024),b''): h.update(b)
+    return h.hexdigest()
+
+def artifact(path,root):
+    return {'path':path.relative_to(root).as_posix(),'size_bytes':path.stat().st_size,'sha256':sha(path)}
+
+def write_json(path,obj):
+    data=(json.dumps(obj,indent=2,sort_keys=True,allow_nan=False)+'\n').encode()
+    with path.open('xb') as f: f.write(data); f.flush(); os.fsync(f.fileno())
+
+def main():
+    root=pathlib.Path(sys.argv[1]).resolve(strict=True)
+    marker=root/'artifact-manifest.json'; assert not marker.exists()
+    summary=json.loads((root/'summary.json').read_text())
+    assert summary['experiment_id']=='E0034' and summary['all_checks_passed'] is True and summary['qualifies'] is False
+    assert summary['plan_sha256']==EXPECTED_PLAN and summary['E0033_manifest_sha256']==EXPECTED_E33_MANIFEST
+    assert sha(HERE/'plan.md')==EXPECTED_PLAN and sha(HERE/'run_experiment.py')==summary['runner_sha256']
+    data=pathlib.Path('/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/data/train-extra-01')
+    e33=pathlib.Path('/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/E0033/attempt-01')
+    assert sha(data/'artifact-manifest.json')==EXPECTED_DATA_MANIFEST
+    em=json.loads((data/'artifact-manifest.json').read_text())
+    for x in em['artifacts']:
+        p=data/x['path']; assert p.stat().st_size==x['size_bytes'] and sha(p)==x['sha256']
+    assert sha(e33/'artifact-manifest.json')==EXPECTED_E33_MANIFEST
+    write_json(root/'commands.json',{
+        'launch_records':[json.loads(p.read_text()) for p in sorted((root/'launch-records').glob('*/launch.json'))],
+        'startup_failures':[json.loads(p.read_text()) for p in sorted((root/'launch-records').glob('*/startup-failure-*.json'))],
+        'fit_commands':[json.loads((root/'launch-records'/f'fit-seed-{s}'/'launch.json').read_text())['command_argv'] for s in (7,17)],
+        'score_command':json.loads((root/'launch-records'/'score'/'launch.json').read_text())['command_argv'],
+    })
+    write_json(root/'deviations.json',{
+        'scientific_protocol_deviations':[],
+        'implementation_and_startup_repairs':[
+            {'event':'launcher dependency digest path corrected','effect':'first launcher startup failed before the runner launched; exact bytes/command/error were preserved in launch-records/preflight/startup-failure-01.json; corrected to QuantumGravPy/src/QuantumGrav/models/autoregressive_decoder.py'},
+            {'event':'E0033 archived summary path corrected','effect':'second runner startup failed in setup before fitting; per-seed summaries are in E0033/attempt-01/summary.json; launch log and provenance were preserved'},
+            {'event':'full-pool Adam source-pattern assertion corrected','effect':'first preflight comparison failed only because the assertion expected a source switch after 12 rather than 96 updates; exact batch/state/NLL replay passed; the failed gate snapshot is preserved in preflight-failed-gate-01/; corrected assertion then passed for both seeds'}
+        ],
+        'fit_replacements':0,'new_data_generated':False,'julia_executed':False,'pilot_test_payloads_or_scores_read':False,'confirmation_work':False,
+    })
+    write_json(root/'source-provenance.json',{
+        'experiment_id':'E0034','base_commit':'4b5a704ed1ae5adabb313d776243ac3bb6d21cf6','plan_sha256':EXPECTED_PLAN,
+        'runner':{'path':str(HERE/'run_experiment.py'),'sha256':sha(HERE/'run_experiment.py'),'archive_snapshot':'launch-run_experiment.py'},
+        'launcher':{'path':str(HERE/'launch.py'),'sha256':sha(HERE/'launch.py')},
+        'E0033_runner_sha256':'d42c31b74d0e658e0f6ecb48f431944758e365e00b56c11d4400f5c5ddd9a562',
+        'E0033_generator_sha256':'d7776277183d710a8424b2cf12f2a5ebb41456b70246cdb3f84064590a5e8db3',
+        'E0033_manifest_sha256':EXPECTED_E33_MANIFEST,'training_data_manifest_sha256':EXPECTED_DATA_MANIFEST,
+        'seal_script_sha256':sha(HERE/'seal.py'),'verification_script_sha256':sha(HERE/'verify_seal.py'),
+    })
+    arts=[artifact(p,root) for p in sorted(root.rglob('*')) if p.is_file() and p!=marker]
+    total=sum(x['size_bytes'] for x in arts); assert total<=500*1024**2
+    m={'experiment_id':'E0034','attempt':root.name,'archive_directory':str(root),'plan_sha256':EXPECTED_PLAN,
+       'base_commit':'4b5a704ed1ae5adabb313d776243ac3bb6d21cf6','runner_sha256':summary['runner_sha256'],
+       'training_data_manifest':str(data/'artifact-manifest.json'),'training_data_manifest_sha256':EXPECTED_DATA_MANIFEST,
+       'control_experiment_manifest':str(e33/'artifact-manifest.json'),'control_experiment_manifest_sha256':EXPECTED_E33_MANIFEST,
+       'result':'summary.json','verdict':'valid_non_qualifying','qualifies':False,'artifact_bytes':total,'artifacts':arts,
+       'commands':json.loads((root/'commands.json').read_text()),'sealed_utc':time.strftime('%Y-%m-%dT%H:%M:%SZ',time.gmtime())}
+    body=(json.dumps(m,indent=2,allow_nan=False)+'\n').encode(); assert total+len(body)<=500*1024**2
+    with marker.open('xb') as f: f.write(body); f.flush(); os.fsync(f.fileno())
+    fd=os.open(root,os.O_RDONLY); os.fsync(fd); os.close(fd)
+    print(f'sealed {len(arts)} artifacts, {total} bytes; manifest_sha256={sha(marker)}')
+
+if __name__=='__main__': main()
