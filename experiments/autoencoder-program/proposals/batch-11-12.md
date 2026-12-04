@@ -134,6 +134,33 @@ The batch-11 review runs after E0055.
 - **E0059 — exposure bias.** Run this only if E0051's diagnostic shows a free versus true-prefix gap of at least 0.01 on the incumbent, with misses or blocking errors at small margins. Train with noisy prefixes: decoder states built from covers with a small, fixed fraction of parent links dropped or added. Generated-prefix training was null in E0008, but on a much weaker model.
 - **E0060 — selection optimism.** No new weights. Cross-fit checkpoint and cutoff selection for the incumbent's EMA arm, as E0031 did for raw. This measures the selection optimism before any freeze decision.
 
+## Batch 12, re-ranked after the batch-11 review (registered 2026-12-04, before any batch-12 plan)
+
+E0055 is the incumbent (EMA 0.9448721; 276,480 updates; about 2.9 hours per seed). The user raised the per-experiment cap to 12 hours (run-stage deadline 11 h 50 min). The [batch-11 review](../reviews/batch-11.md) re-ranked the candidates above. This section replaces the provisional list; nothing in it has run.
+
+**Order.**
+- **E0056 — global message passing in the third residual pass.** The third pass's messages become `cat(P̄@z, F̄@z)` instead of `cat(incoming@z, outgoing@z)`, from the closure the global block already computes, with the same zero 16×32 parameter. The start is bitwise E0055's. Control: E0055 EMA. About 3.0–3.3 h.
+- **E0057 — the branch-removal corner.** E0051's recipe at 276,480 updates, looks every 192 updates. Control: E0055 EMA. This completes the branch × budget 2×2 on shared streams. Its looks 0–720 must equal E0051's even looks bitwise. The truncation arm cannot reproduce E0051's odd-look selections (1419, 1417). About 2.0 h.
+- **E0058 — constant rate 0.002 on E0055's recipe.** Control: E0055 EMA. About 3.0 h.
+- **E0059 — the closing budget step.** The current incumbent's recipe at 552,960 updates (2,880 passes, a look every 192 updates, 2,881 looks), plus Q. About 6–7 h.
+- **E0060 — EMA horizon 0.999,** read from a second tracker inside E0059's fit and registered as its own record before E0059 launches.
+
+**E0059's rule, registered now.** Q is the set of factors from E0056–E0058 that were not promoted but whose primary EMA contrast had a positive mean and positive deltas in both seeds. For E0057, the factor is "remove the branch".
+- **The base.** It is the incumbent after E0058, which may be E0055 or a promoted E0056–E0058 record. All of these run 276,480 updates with looks every 192 updates.
+- **If Q is empty,** E0059 is the base recipe at 552,960 updates. Its looks 0–1,440 must equal the base's looks bitwise: NLL, raw-state hashes, trace and orientation log. The truncation arm, the earliest EMA-NLL minimum over looks 0–1,440, must reproduce the base's selection, cutoffs, grids and F1 exactly.
+- **If Q has one factor,** add it. Looks 0–1,440 must then equal that factor's record bitwise, and the truncation arm must reproduce that record's selection.
+- **If Q has more than one factor,** add them all. There is no archive prefix gate; start identity against the base applies. The truncation arm is reported descriptively.
+- **Promotion** uses the ordinary rule against the incumbent's EMA states.
+
+**E0060's rule.** It is a valid single-factor record only if E0059's looks 0–1,440 replay the incumbent bitwise, which is the case when Q is empty. The candidate is the 0.999 tracker at its earliest 0.999-EMA NLL minimum over looks 0–1,440, calibrated as usual. The control is the incumbent's EMA states. If the replay condition fails, E0060 runs separately as a bitwise replay of the incumbent with the second tracker.
+
+**Standing additions to every training plan from E0056.**
+- A frozen-state NLL, raw and EMA, on a fixed 64-graph subset of the training pool in original orientation, every 12th look. The subset is the first 64 pool rows in row order. It is descriptive and is never used for selection.
+- A saved resumable end state per seed: raw and EMA tensors, Adam moments and step counts, the stream generator state and position, and the look index. A resume-equality gate in preflight shows that a run of N updates saved and resumed for M more equals a continuous N + M run bitwise.
+- The coordinator checks plan arithmetic before registration: presentations per graph = updates × 32 / pool, and each orientation gets half. Workers stop on any inconsistency.
+
+**Not now.** Data scale (E0054 did not favor data) and exposure-bias training (E0055's gap is +0.0075, below 0.01). The audit cohort the review suggested is put to the user; it is not a batch-12 record and never enters selection.
+
 ## Excluded, with reasons
 
 - **Already tested:**
