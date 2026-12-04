@@ -39,7 +39,7 @@ Two factors changed together against E0044: the encoder hidden width (48 to 96 u
 
 Both single-factor steps into E0048 are resolved and positive in both seeds. Neither factor qualified on its own against E0044: E0046 gave +0.002030 and E0047 gave +0.003441.
 
-The interaction is positive but unresolved. It is close in size to the +0.003554 found for the third pass and the budget in batch 09. Twice now, extra capacity has made extra budget more valuable. Each estimate is unresolved.
+The interaction is positive but unresolved. It is close in size to the +0.003554 found for the third pass and the budget in batch 09. Both point estimates suggest that extra capacity makes extra budget more valuable, but neither is resolved at the selected cutoffs, and the two share E0044 and the development graphs. With checkpoints fixed, this interaction is +0.004301 [−0.000094, 0.008706] under split-half cutoffs and +0.005555 [0.001131, 0.010030] under leave-one-out cutoffs.
 
 The truncation arm is the earliest raw-NLL minimum within looks 0–720. Those looks are E0047's even looks, which the pre-launch amendment accounted for. The arm selected looks 648 and 706, as the amended plan required. On their own, these states gave +0.004478 [0.001309, 0.007706] over E0044. The second 69,120 updates added +0.004658 [0.000967, 0.008244] over the truncation arm.
 
@@ -55,7 +55,7 @@ The truncation arm is the earliest raw-NLL minimum within looks 0–720. Those l
 | EMA − own raw, split-half cutoffs | +0.000764 | [−0.001343, 0.002857] |
 | EMA − own raw, leave-one-out cutoffs | +0.002643 | [0.000672, 0.004646] |
 
-The EMA arm again sits above the raw arm. It is the fourth record in a row where EMA − own raw is positive in both seeds, after E0045, E0046 and E0047. It is descriptive and does not change the promoted states, which are the raw-selected ones.
+The EMA arm again sits above the raw arm. It is the fourth record in a row, after E0045, E0046 and E0047, where EMA − own raw is resolved above zero, and both seeds have favored EMA in every constant-rate record since E0044. It is descriptive and does not change the promoted states, which are the raw-selected ones.
 
 **Ablation.** Zeroing `second_wide` at the selected raw states lowered F1 to 0.209 for seed 7 and 0.297 for seed 17. The network has co-adapted to the added units. The contrasts above give their marginal contribution.
 

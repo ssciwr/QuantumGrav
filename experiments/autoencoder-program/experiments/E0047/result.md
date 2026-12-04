@@ -62,7 +62,7 @@ The widening lowered raw development NLL substantially:
 | 7 | 66.237 / 69.125 | 60.283 / 64.380 | 58.532 (1,379) / 63.003 (1,342) |
 | 17 | 65.369 / 67.513 | 60.710 / 63.879 | 59.011 (1,431) / 61.932 (1,406) |
 
-At 69,120 updates the widened model reaches lower NLL than E0046 reached at 138,240 updates. Its F1 gain is about 1.7 times E0046's.
+At 69,120 updates the widened model reaches about the raw NLL that E0046 reached at 138,240 updates: its minimum is lower for seed 7 (58.532 against 59.488) and slightly higher for seed 17 (59.011 against 58.909). Its F1 gain is about 1.7 times E0046's.
 
 ## Contrasts
 

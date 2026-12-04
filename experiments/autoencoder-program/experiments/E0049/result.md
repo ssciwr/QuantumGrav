@@ -14,7 +14,7 @@
 
 **The beam almost never leaves the greedy path.** At the selected cutoffs, the returned W = 4 path departs from greedy at 0.37% (seed 7) and 0.07% (seed 17) of the 63 child steps. The beam kept a full set of distinct hypotheses at almost every step, about 3.97 of 4 on average; only step 1 had 2. So the near-identity of the outputs is not a sign that the beam collapsed. Under the q-shifted Bernoulli score, the greedy path is almost always the best-scoring path.
 
-This suggests that the remaining error is not local decision ambiguity that a search could resolve. The model is confidently wrong at the decisions it gets wrong. The roughly 0.012 exposure gap between free and true-prefix F1 is not reachable through search under this score.
+So search under the model's own q-shifted score does not recover the free-rollout errors. Each flip costs its own margin |s_i| at once, so the beam leaves the greedy path only where later decisions become more confident by more than that margin. The null shows this rarely happens. It does not show that the erroneous decisions are made with high confidence, because their margins were not measured. The roughly 0.012 exposure gap between free and true-prefix F1, measured on E0038 and E0041, is not reachable through this search.
 
 Both decoders produce too few links. The targets average 180.0 links per graph. Greedy raw averages 171.8 (seed 7) and 169.8 (seed 17), and beam W = 4 raw averages 173.1 and 169.7.
 
@@ -30,7 +30,7 @@ Both decoders produce too few links. The targets average 180.0 links per graph. 
 | Primary, leave-one-out cutoffs | +0.000117 | [−0.000550, 0.000782] |
 | Beam EMA − greedy EMA, leave-one-out cutoffs | −0.001623 | [−0.002156, −0.001101] |
 
-The beam EMA gain over greedy raw is the EMA state's own advantage: greedy EMA − greedy raw is +0.002688. The beam adds nothing on top.
+The beam EMA gain over greedy raw is the EMA state's own advantage: greedy EMA − greedy raw is +0.002688. The beam adds nothing on top. The resolved leave-one-out value for beam EMA − greedy EMA comes from seed 7 (−0.003215; seed 17 −0.000030), where beam EMA's leave-one-out cutoffs move among 0.55, 0.58 and 0.62 while greedy EMA's stay at 0.58. Under split-half cutoffs the same contrast is +0.000256 [−0.000176, 0.000720]. The value reflects cutoff instability on a flat grid, not a cost of the beam.
 
 ## Checks
 

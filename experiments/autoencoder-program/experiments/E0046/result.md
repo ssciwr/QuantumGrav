@@ -55,7 +55,7 @@ The truncation arm selected candidate looks 671 and 703, which are E0044's selec
 | 7 | 64.540 (64.642) | 61.472 | 59.488 (1,371) | 58.206 (1,436) | 63.003 |
 | 17 | 64.061 (64.025) | 60.473 | 58.909 (1,361) | 57.630 (1,435) | 61.932 |
 
-The extra budget lowered the raw development NLL minimum by about 3.5 nats per seed, while the selected free F1 rose by only about 0.002. Likelihood and free F1 continue to decouple, as in E0041.
+The extra budget lowered the raw development NLL minimum by 3.5 nats for seed 7 and 3.0 for seed 17, while the selected free F1 rose by only about 0.002. Likelihood and free F1 continue to decouple, as in E0041.
 
 ## Checks
 

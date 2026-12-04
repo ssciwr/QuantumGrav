@@ -11,13 +11,13 @@
 | 7 | 1,370 / 0.64 / 0.921495 | 1,440 / 0.62 / 0.921660 | 1,440 / 0.59 / 0.924904 |
 | 17 | 1,320 / 0.66 / 0.918193 | 1,259 / 0.63 / 0.918172 | 1,440 / 0.59 / 0.920609 |
 
-For seed 7, both the raw and the EMA selections fell at the last look.
+Three of the four selections fell at the last look: seed 7's raw and EMA states and seed 17's EMA state. Over looks 1,200–1,440 the raw NLL fell more slowly than E0048's (0.26 and 0.14 against 0.39 and 0.32 nats per 100 looks), so a longer run is unlikely to reverse the raw comparison, but the null is specific to this budget.
 
-The first widening block (48 to 96 units) gained +0.007105 at this budget. The second gained nothing, so the hidden width has saturated at 96 for this recipe.
+The first widening block (48 to 96 units) gained +0.007105 at this budget. The second gained nothing: on this pool and budget, development returns from hidden width stop at 96 units, although the second block keeps improving the fit to the training pool (below).
 
-The second block is heavily used. Zeroing `second_wide2` at the selected states lowers F1 by 0.55–0.57, and zeroing `second_wide` lowers it by 0.35–0.40. The two blocks share the work rather than adding capacity that improves F1.
+The second block is heavily used. Zeroing `second_wide2` at the selected states lowers F1 by 0.55–0.57, and zeroing `second_wide` lowers it by 0.35–0.40. The network has co-adapted to both blocks; the ablation does not measure either block's marginal contribution, which the primary contrast gives.
 
-Development NLL tells the same story. At looks 600–720 the wider model ran 1.1–1.9 nats ahead of E0048. By looks 1,320–1,440 it was 0.3–0.5 nats behind. The raw minima split by seed: 54.182 against 53.726 for seed 7, and 55.676 against 56.103 for seed 17. The F1 curves at cutoff 0.55 are flatter than E0048's over looks 960–1,440, at +0.00001 to +0.00027 per 10,000 updates, and have plateaued.
+Development NLL shows where the gain stopped. At looks 600–720 the wider model ran 1.1–1.9 nats ahead of E0048. By looks 1,320–1,440 it was 0.3–0.5 nats behind. Its mean training loss stayed 1.5–2.2 nats below E0048's in both blocks, so the second block fit the training pool better throughout while its development advantage turned into a deficit. The first block had lowered both: at looks 1,320–1,440, E0048's training loss was 4.5–5.1 nats and its development NLL 2.9–6.0 nats below E0046's. The raw minima split by seed: 54.182 against 53.726 for seed 7, and 55.676 against 56.103 for seed 17. The F1 curves at cutoff 0.55 are flatter than E0048's over looks 960–1,440, at +0.00001 to +0.00027 per 10,000 updates, and have plateaued.
 
 ## Contrasts
 
@@ -31,7 +31,7 @@ Development NLL tells the same story. At looks 600–720 the wider model ran 1.1
 | EMA − E0048 raw, split-half cutoffs | +0.001623 | [−0.001611, 0.004864] |
 | EMA − E0048 raw, leave-one-out cutoffs | +0.003136 | [−0.000160, 0.006445] |
 
-EMA − own raw is positive in both seeds again, as in every training record since E0045. Here it is resolved under the registered rule and both cutoff cross-fits.
+EMA − own raw is positive in both seeds again, as in every constant-rate training record since E0044. Here it is resolved under the registered rule and both cutoff cross-fits.
 
 ## Norms
 
@@ -80,7 +80,7 @@ The wall clock was 3,312 s, consistent with the stages. There were no failed lau
 
 The sealed `protocol-deviations.json` records several descriptive points.
 
-1. **Divergence at update 1 was overstated in the plan.** The plan said that every parameter diverges from E0048 from update 1. That statement is wrong for Adam's first step, which is nearly invariant to the gradient's scale. After update 1, `first_wide`, several biases and one MLP layer are bitwise equal to E0048's, and the function diverges from update 2. This was not a gate, and it does not affect the result.
+1. **Divergence at update 1 was overstated in the plan.** The plan said that every parameter diverges from E0048 from update 1. Adam's first step is nearly invariant to the gradient's scale, so some tensors stay equal: after update 1, `first_wide` (whose gradient is exactly zero in both runs), `mlp.2`, `mlp.0.bias`, `mlp.birth_gap_weight`, `query.bias` and `key.bias` are bitwise equal to E0048's. The others, including `first.weight`, `second.weight`, `key.weight`, `mlp.0.weight`, the three residual passes and `second_wide`, already differ, and `second_wide2` is nonzero, so the parameters and the function diverge from update 1. This was not a gate, and it does not affect the result.
 2. **Unlisted manifests were consumed.** The setup also consumes the E0019, E0023, E0032 and B0000 manifests, which E0048's runner hard-codes to build the start state. The plan's table does not list them.
 3. **Narrower replay.** The pool-gate full-grid replay covers E0048 raw only.
 4. **Scratch files.** The worker overwrote some of its own older scratch files in the session scratchpad. They lie outside the repository and the archive.
