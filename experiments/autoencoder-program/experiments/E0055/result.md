@@ -35,11 +35,13 @@ E0055's looks are 192 updates apart; E0051's and E0052's are 96 updates apart.
 | EMA − own raw | +0.001853 | [0.00019, 0.003563] | +0.001875 / +0.001832 |
 | Raw matched − shuffled | +0.8119 | [0.8043, 0.8194] | |
 
-**Attribution.** The truncation arm reproduces E0052's sealed EMA selection exactly on both seeds: the look (times two), cutoff, F1, grid, checkpoint tensors and NLL. So the branch accounts for +0.0031 of the gain and the second 138,240 updates for +0.0105. The budget is again the dominant lever. The second half of the budget was not tested without the branch, so this split does not show how much of it the branch needs.
+The split-half and leave-one-out rows also re-calibrate the control's cutoff. With E0051's cutoffs locked they give +0.012414 [0.007783, 0.016853] and +0.012388 [0.007775, 0.016693] (batch-11 review).
 
-**NLL and training loss.** Both kept falling through the second half. Over looks 1,320–1,440, the EMA development NLL medians were 38.56 and 36.51, against 44.49 and 46.30 at looks 660–720 (E0052's end). Training loss fell from 50.86 and 51.33 to 42.85 and 41.26. The EMA minima were 37.682 and 35.903, against 46.963 and 49.092 for E0051. Training loss remains above development NLL, so there is still no sign of overfitting.
+**Attribution.** The truncation arm reproduces E0052's sealed EMA selection exactly on both seeds: the look (times two), cutoff, F1, grid, checkpoint tensors and NLL. On the measured path, branch first and budget second, the branch step gave +0.0031 and the second 138,240 updates, with the branch present, +0.0105. The branch's effect at 276,480 updates, the budget's effect without it, and their interaction are unmeasured, so this is a sequential split, not an attribution. The second-half step alone, +0.010506 [0.006755, 0.014212], clears the margin, so the promotion does not rest on E0052's smaller gain.
 
-**Curves.** Over looks 960–1,440, the EMA F1 slopes at E0051's cutoffs were +0.0006 and +0.0012 per 10,000 updates. Both curves were still rising at 276,480 updates, and both EMA selections fell in the last ten looks.
+**NLL and training loss.** Both kept falling through the second half. Over looks 1,320–1,440, the EMA development NLL medians were 38.56 and 36.51, against 44.49 and 46.30 at looks 660–720 (E0052's end). Training loss fell from 50.86 and 51.33 to 42.85 and 41.26. The EMA minima were 37.682 and 35.903, against 46.963 and 49.092 for E0051. The running training loss stays above raw development NLL, but the margin narrowed from 4.2 and 3.0 nats at looks 300–360 to 0.9 and 1.4 at looks 1,320–1,440, so the fit to training graphs is improving faster than to development graphs. The running loss mixes dual passes and moving iterates, so this is not a direct overfitting test. Development NLL was still falling at the end (raw slopes −1.9 and −0.8 nats per 100 looks).
+
+**Curves.** Over looks 960–1,440, the EMA F1 slopes at E0051's cutoffs were +0.0006 and +0.0012 per 10,000 updates. Both curves were still rising at 276,480 updates, more slowly over looks 1,200–1,440 (+0.0005 and +0.0003 per 10,000 updates), and both EMA selections fell in the last ten looks.
 
 **Diagnostics** (descriptive, E0051's definitions).
 - The free versus true-prefix gap was +0.007487, against +0.008076 for E0051 and +0.008475 for E0052. E0055 − E0051 was −0.000589 [−0.001843, 0.000676], which is unresolved.
@@ -72,7 +74,7 @@ The [plan](plan.md) was pushed at launch commit `232c1d7` (SHA-256 `a242d83c908d
 | Parallel fits | 10,650 s (10,582 s per seed) |
 | Scoring | 79 s |
 
-The pre-fit projection was 10,254 s from the smoke timing and 12,366 s from E0052's rate, both within the 17,400 s run-stage deadline. The user raised the time cap to 12 hours during the fit; the running launcher kept its 4 h 50 min deadline, which the run did not reach.
+The pre-fit projection was 10,254 s from the smoke timing and 12,366 s from E0052's rate, both within the 17,400 s run-stage deadline. The comparison is not compute-matched: E0055 took twice E0051's updates and 3.05 times its fit time per seed (10,582 against 3,473 s); the branch raises the cost per update by about 1.5 times. The user raised the time cap to 12 hours during the fit; the running launcher kept its 4 h 50 min deadline, which the run did not reach.
 
 **Deviations**, all in the sealed `protocol-deviations.json` and `repair-log.json`:
 1. **Smoke-only failure.** One smoke preflight failed a sanity assertion that E0052's EMA mean equal 0.9343663 within 5e-8; the true mean, 0.93436635, is 5.05e-8 away. The worker widened the tolerance to 1e-7. The failed directory is preserved and named in the repair log.

@@ -25,6 +25,8 @@ The coordinator recomputed the primary contrast independently from the sealed gr
 - under split-half cross-fitted cutoffs it is +0.010493 [0.006929, 0.014117];
 - under leave-one-out cutoffs it is +0.008939 [0.005471, 0.012427].
 
+Both cross-fits also re-calibrate the control's cutoff. With E0048's cutoffs locked they give +0.008123 [0.004514, 0.011688] and +0.008625 [0.005143, 0.012102] (batch-11 review).
+
 ## Secondary contrasts
 
 | Contrast | Mean | 95% interval | Seed 7 / 17 |
@@ -38,13 +40,13 @@ The coordinator recomputed the primary contrast independently from the sealed gr
 
 The registered raw secondary would also have qualified, so the amendment did not decide this promotion.
 
-**Information, not capacity.** E0050 added a block of the same size (48 units and a 16 × 144 projection) that read local inputs, and gained nothing. E0051's block reads global causal-order inputs and gains +0.0085 over E0050 at matched added capacity, resolved in both seeds. This is the largest single-factor gain since E0038.
+**Information, not capacity.** E0050 added a block of the same size (48 units and a 16 × 144 projection) that read local inputs, and gained nothing. E0051's block reads global causal-order inputs and gains +0.0085 over E0050 at approximately matched added capacity (3,360 against 3,072 new values), with both seeds positive and the interval above zero. This is the largest single-factor gain since E0033 (+0.011866); E0038 (+0.008032) changed pool and budget together.
 
 **Ablation (descriptive).** Zeroing `second_glob` at the selected states lowered F1 by 0.38 and 0.59 (EMA) and by 0.34 and 0.56 (raw), and the restore was exact. The network co-adapts to the new block. The contrasts above give its marginal contribution.
 
 ## NLL, training loss and curves
 
-The development NLL dropped by about 5 nats at both seeds, the largest NLL change in the program. Unlike E0050, training loss and development NLL fell together.
+The development NLL dropped by about 5 nats at both seeds (EMA medians over looks 1,320–1,440). Unlike E0050, training loss and development NLL fell together.
 
 | Seed | Arm | Raw dev NLL, looks 600–720 / 1,320–1,440 | EMA dev NLL | Train loss |
 | --- | --- | --- | --- | --- |
@@ -83,7 +85,7 @@ These were measured at E0048's locked EMA cutoffs and never used for selection.
    | Correct accepted cover links | 20,883 | 3.934 | 2.552 | 3.856 | 5.155 |
    | Correct rejections of non-cover pairs | 233,641 | 18.372 | 12.543 | 18.447 | 23.892 |
 
-   Wrong decisions are made at clearly smaller margins than correct accepts (medians about 0.9–1.4 against 3.9). This answers the question the batch-10 review left open about E0049: the errors are not confidently wrong, but each sits on a decision whose margin exceeds what greedy search would trade away. Most false proposals (1,268 of 1,365) are spacelike pairs, the relation the global inputs target. Of the 2,159 misses, 898 come from blocking after an earlier accept and 1,261 were never proposed. The decoder under-produces links: 11,074 and 11,174 predicted against 11,521 true per seed.
+   Wrong decisions are made at clearly smaller margins than correct accepts (medians about 0.9–1.4 against 3.9). This bears on the question the batch-10 review left open about E0049: the errors are not confidently wrong, since their median margins (0.9–1.4) are well below those of correct accepts (3.9). Why the width-4 beam still rarely leaves the greedy path was not measured, and these margins come from E0048's EMA states, while E0049 decoded its raw states. Most false proposals (1,268 of 1,365) are spacelike pairs, the relation the global inputs target. Of the 2,159 misses, 898 come from blocking after an earlier accept and 1,261 were never proposed. The decoder under-produces links: 11,074 and 11,174 predicted against 11,521 true per seed.
 
 The batch-12 condition for E0059 (a free versus true-prefix gap of at least 0.01, with misses or blocking errors at small margins) is met on E0048. Whether it holds on E0051 has not been measured. The batch-12 condition for E0057's global message-passing branch (E0051 favors the candidate in both seeds) is met.
 

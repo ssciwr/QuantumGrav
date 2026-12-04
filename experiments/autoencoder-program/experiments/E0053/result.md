@@ -30,7 +30,7 @@ The coordinator reproduced the primary contrast exactly from the sealed grids. T
 | EMA − own raw | +0.004397 | [0.002369, 0.006619] | +0.002710 / +0.006085 |
 | Raw matched − shuffled | +0.7971 | [0.7903, 0.8040] | |
 
-**The higher rate is noisier, and EMA absorbs the noise.** The raw arm gained almost nothing (+0.0014, unresolved). EMA minus own raw rose to +0.0044, the largest in the program so far. Selection was also less regular:
+**The higher rate is noisier, and EMA absorbs the noise.** The raw arm gained almost nothing (+0.0014, unresolved). EMA minus own raw rose to +0.0044, the largest of any sealed record from E0033 onward. Selection was also less regular:
 - The seed 7 raw minimum moved early, to look 1,167.
 - The seed 7 EMA F1 curve peaked at look 1,188 (0.9327) and ended at 0.9308.
 - The seed 17 EMA NLL and F1 were both still improving at look 1,440. Its F1 slope over looks 960–1,440 was +0.0016 per 10,000 updates, against +0.0003 for E0051.
