@@ -22,13 +22,13 @@ E0059's prefix gate passed, so this is a valid single-factor record under the re
 | 0.999 over 2,881 looks − E0059 0.99 EMA (descriptive) | +0.000312 | [−0.000646, 0.001300] | +0.000403 / +0.000220 |
 | 0.999 matched − shuffled | +0.8186 | [0.8107, 0.8264] | +0.8182 / +0.8189 |
 
-The split-half and leave-one-out threshold diagnostics are in the sealed summary.
+Threshold cross-fits (sealed, reproduced by the batch-12 review): split-half +0.000565 [−0.000403, 0.001578] with the control re-calibrated and −0.000570 [−0.001618, 0.000550] with it locked; leave-one-out +0.000386 [−0.000587, 0.001422] and −0.000372 [−0.001340, 0.000640]. The free versus true-prefix gap of the selected 0.999 states was +0.006599 [0.005216, 0.008020], against +0.007184 for E0058.
 
 **Reading.**
 - At a matched budget, the 0.999 and 0.99 trackers select states of equal quality. Both earn the same margin over raw (+0.0038).
 - The 0.999 NLL was marginally lower: 33.73 and 33.30 over looks 1,320–1,440, against 33.92 and 33.46.
 - The longer horizon is boundary-limited inside the window. Its minima fall at looks 1,439 and 1,440, the last two looks, because its average lags the still-falling iterates.
-- Over the full 2,881 looks the two trackers are again indistinguishable (+0.0003). The averaging horizon is not a lever at this recipe.
+- Over the full 2,881 looks the two trackers are again indistinguishable (+0.0003). Between decays 0.99 and 0.999 the averaging horizon is not a lever at this recipe; longer horizons and other averaging schemes were not tested.
 
 ## Checks
 
@@ -49,6 +49,13 @@ The coordinator re-verified `E0060/attempt-01/artifact-manifest.json` under `/Vo
 - Its SHA-256 is `e3ea52b98ffaf8293a09102aceb3a0337de2ece9760a1a1edcbe12935c8d8cc3`.
 - It covers 180 artifacts totalling 20,971,381 bytes, all verified.
 - Its base and launch commits are both `ab3a8df`. It records E0059's manifest digest `152e13d3…1b96`.
+
+| 0.999 checkpoint | SHA-256 |
+| --- | --- |
+| Seed 7, looks 0–1,440 | `c1bee50a575006deb9c5bc68a44b15d66c1a097b072d39e0d43a2686e7473625` |
+| Seed 17, looks 0–1,440 | `6eaee321e7309a176cf9865b3dc514da1f6019ce57baac11314b7a1fb06ab76f` |
+| Seed 7, all looks | `7b179929e5b643681333e845610dc18fe09c659d908218308ac6ecace879541a` |
+| Seed 17, all looks | `3aac88e704e7fa7179a7f99c589e7b5ae4a44b8eb529b5228338b8c71bf357e0` |
 
 | Source | SHA-256 |
 | --- | --- |

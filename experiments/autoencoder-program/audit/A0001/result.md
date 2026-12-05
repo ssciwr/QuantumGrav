@@ -4,7 +4,7 @@
 
 ## Main finding
 
-The incumbent's development level holds on fresh graphs. E0055 EMA scored **0.944751** [0.942183, 0.947261] on 256 new graphs, against 0.944872 on the 64 development graphs: a difference of −0.000121 [−0.002689, +0.002389]. The older frozen models lost 0.004–0.006 on fresh graphs. Every successive gain in the chain is positive in both seeds on the audit cohort, with its interval above zero.
+E0055's development level holds on fresh graphs (E0055 was the incumbent when A0001 ran; E0058 was not audited). E0055 EMA scored **0.944751** [0.942183, 0.947261] on 256 new graphs, against 0.944872 on the 64 development graphs: a difference of −0.000121 [−0.002689, +0.002389]. The older frozen models lost 0.004–0.006 on fresh graphs. Every successive gain in the chain is positive in both seeds on the audit cohort, with its interval above zero.
 
 | Model | Audit seed 7 / 17 | Audit mean [95% interval] | Development mean | Audit − development |
 | --- | --- | ---: | ---: | ---: |
@@ -23,8 +23,8 @@ The audit − development intervals hold the development mean fixed, so they und
 | E0055 − E0048 | +0.026673 [0.023950, 0.029428] | +0.024595 / +0.028751 | +0.022340 |
 
 **Reading.**
-- The batch-11 review's concern that 0.9449 is "a few thousandths optimistic" is not borne out for E0055; it is for E0048 and E0051, by about 0.005. A 64-graph development mean has a sampling interval of about ±0.005, so gaps of this size are within what one cohort draw can produce. They do not by themselves show selection overfitting.
-- E0051's gain over E0048 replicates at about its development size. E0055's gain over E0051 is larger on fresh graphs (+0.0190 against +0.0136). Neither promotion rests on development-specific noise.
+- E0055's audit mean is within 0.0001 of its development mean. E0048 and E0051 scored about 0.005 lower on fresh graphs, and so did B0000 (−0.0063), which was never iterated on. The ±0.005 development sampling interval is shared by all models, so the audit cannot separate a common cohort offset from model-specific optimism, nor exclude a few thousandths of optimism for E0055. The paired steps are the informative comparison.
+- E0051's gain over E0048 replicates at about its development size. E0055's gain over E0051 is larger on fresh graphs (+0.0190 against +0.0136). Neither promotion rests on development-specific noise. The larger audit step for E0055 − E0051 is the same observation as E0051's audit shortfall, not independent evidence.
 - Errors on the audit cohort fall in the same order as on development: E0055 has about 12.4 missed and 7.4 false links per graph, against 17.1 and 9.3 for E0051.
 
 ## Checks
