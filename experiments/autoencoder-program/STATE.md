@@ -3,7 +3,7 @@
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
 - **status:** RUNNING
-- **lock:** free
+- **lock:** held by coordinator session, since 2026-12-07T14:07Z
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54 (`c19c9542…`), seed 17 look 2877 cutoff 0.57 (`c5a3bb10…`), F1 0.9528416 (exact 0.95284163; write 0.9528416 in plans, not 0.9528417). Manifest `019d7015…`.
 - **count:** 1 of 15 (E0067)
 - **batch:** 14, [proposal](proposals/batch-14.md). E0066 promoted; E0067 recorded at `63386c6` (+0.001032, unresolved, both seeds positive → in Q14). Next E0068, then E0069, E0070. Review after E0070.
