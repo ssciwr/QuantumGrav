@@ -1,6 +1,12 @@
 # Coordinator cycle procedure
 
-A scheduled task starts a fresh coordinator session every hour. Each session reads [STATE.md](STATE.md) and either exits at once or runs **one** experiment cycle. The ledger ([README.md](README.md)), the current batch proposal and the latest result files hold everything else. Do not read old transcripts.
+A scheduled task starts a fresh coordinator session every hour. Each session reads [STATE.md](STATE.md) and either exits at once or does **one** short piece of coordinator work:
+- dispatch an experiment;
+- record a sealed experiment;
+- dispatch a batch review;
+- publish a finished review.
+
+It then hands over and ends. No session waits for a long-running worker or reviewer. Each writes its outcome to files that a later session reads. The ledger ([README.md](README.md)), the current batch proposal and the latest result files hold everything else. Do not read old transcripts.
 
 Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGrav`, branch `autoencoder-audit-fixes`. Program folder: `experiments/autoencoder-program/`. Archive: `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/`. Python: `.venv/bin/python`.
 
@@ -10,7 +16,8 @@ Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGr
 - "Do not create a worktree or switch branches."
 - "Never redraw the cohort or rerun completed inference without the user's approval."
 - "Keep confirmation results out of any model selection. Honor a user stop immediately."
-- Delegate implementation and runs to a fresh Sonnet subagent (model `sonnet`, effort `low`, type `general-purpose`, background). Reviews go to a fresh Opus subagent (model `opus`, effort `xhigh`, type `Plan`, read-only). Never fork. Wait for the notification; never poll.
+- Delegate implementation and runs to a fresh Sonnet subagent (model `sonnet`, effort `low`, type `general-purpose`, background). Reviews go to a fresh Opus subagent (model `opus`, effort `xhigh`, type `general-purpose`, background), read-only except for its one draft file. Never fork.
+- **Never wait for a worker or reviewer.** After dispatching, hand over and end the session. If a worker or reviewer notification later arrives in a session that has already handed over, reply with one line and do nothing else: read nothing, record nothing. A later scheduled session acts on the files.
 - Never start other sessions, and never create, change or delete scheduled tasks.
 
 ## 1. Gate (always; keep it cheap)
@@ -18,37 +25,97 @@ Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGr
 1. Read `STATE.md` only.
 2. If `status` is `STOPPED` or `WAITING_FOR_USER`, end the session at once with a one-line note. Do nothing else.
 3. If `lock` is held and its `since` is less than 13 hours ago, end the session at once.
-4. If `lock` is held and older than 13 hours, the previous cycle died. Check the in-flight record's archive:
-   - sealed (`artifact-manifest.json` exists and its read-back passes): continue at step 3 (record it);
-   - otherwise: set `status: WAITING_FOR_USER` with the question "E00NN's cycle died before sealing; how to proceed?", commit and push `STATE.md`, and end. Never relaunch a fit on your own.
+4. If `lock` is held and older than 13 hours, the previous session died. Set `lock: free` in your working copy and continue with step 5. The in-flight check below decides what happens next.
 5. Check the archive mount (`df` on the archive path). If it is missing, end without changing anything.
-6. Take the lock: set `lock` to this session with the current UTC time, commit `STATE.md` alone ("Take coordinator lock") and push. Then continue.
+6. **In-flight check.** If `in_flight` names an experiment or a review, read only its status file (below) and act on its state. Otherwise go to step 7.
+
+   | State | Action |
+   | --- | --- |
+   | still running (worker or pipeline active, heartbeat fresh) | end the session at once without changes |
+   | sealed success | take the lock, go to §3 |
+   | sealed failure | take the lock, go to §3 (step 3.2 decides) |
+   | preflight failure (worker stopped before the fit) | take the lock, record what is known, set `WAITING_FOR_USER` with the question, hand over |
+   | dead (no seal; PID gone or heartbeat stale) | take the lock, set `WAITING_FOR_USER` with "E00NN's pipeline died before sealing; how to proceed?", hand over. Never relaunch on your own. |
+   | review draft complete | take the lock, go to §4 step 2 |
+   | review draft missing more than 6 hours after dispatch | take the lock, set `WAITING_FOR_USER` with "batch-NN review produced no draft; how to proceed?", hand over |
+
+7. Take the lock: set `lock` to this session with the current UTC time, commit `STATE.md` alone ("Take coordinator lock") and push. Then continue with `next_action`.
+
+### Experiment status
+
+The status file is `E00NN/attempt-01/pipeline-status.json` in the archive. It has these fields:
+- `stage`: one of `worker`, `preflight_failed`, `pipeline`, `sealed`, `failed_sealed`;
+- `pid`;
+- `started_utc`;
+- `heartbeat_utc`;
+- `last_error`.
+
+| Condition | State |
+| --- | --- |
+| `artifact-manifest.json` exists and `verify_seal.py` reads it back | sealed (`stage` says success or failure) |
+| `stage` is `worker` and dispatch was less than 3 h ago | still running (the worker is in implementation or preflight) |
+| `stage` is `pipeline`, `kill -0 pid` succeeds and `heartbeat_utc` is less than 1 h old | still running |
+| `stage` is `preflight_failed` | preflight failure; the reason is in `worker-report.md` |
+| anything else, including no status file 3 h after dispatch | dead |
+
+### Review status
+
+The draft is `reviews/batch-NN/review-draft.md` in the archive. It is complete when its last line is `<!-- review complete -->`.
 
 ## 2. Register and dispatch (when `next_action` is to run an experiment)
 
 1. Read the current batch proposal, the previous record's `plan.md` and `result.md`, and any review corrections named in `STATE.md`.
-2. Write `experiments/E00NN/plan.md`, following the previous plan's structure and the batch proposal. Before committing: check every number against sealed files (cutoffs, digests, `cutoff_source` keys, curve layouts), check the plan arithmetic (presentations = updates × 32 / pool, half per orientation), and list every locked manifest.
+2. Write `experiments/E00NN/plan.md`, following the previous plan's structure and the batch proposal. Before committing:
+   - check every number against sealed files (cutoffs, digests, `cutoff_source` keys, curve layouts);
+   - check the plan arithmetic (presentations = updates × 32 / pool, half per orientation);
+   - list every locked manifest.
 3. Add the registration sentence to the README narrative, commit the plan and README ("Register E00NN …"), and push. Record the commit and the plan's SHA-256.
-4. Dispatch the worker with the template below. Update `STATE.md` (`in_flight`, `next_action: record E00NN`) and commit it with the lock still held.
-5. Wait for the worker's notification. Do not poll and do not read its output file.
+4. Dispatch the worker with the template below.
+5. **Hand over at once (§5).** In the new state:
+   - set `in_flight` to E00NN with the dispatch time (UTC);
+   - set `next_action` to "record E00NN once sealed";
+   - release the lock.
 
-## 3. Record (when the worker reports, or a sealed record is unrecorded)
+   Then end. Do not wait for the worker.
 
-1. Run `tools/recompute_primary.py E00NN --control <incumbent> --control-cutoffs <c7> <c17>` (add `--extra` for descriptive contrasts). It verifies the manifest and recomputes the primary. For a resumed record whose selection spans another record's looks, check the selection in the sealed `summary.json` instead of the script's own-curve line.
-2. If anything fails to reproduce, or the worker reports a gate failure or an unresolved failure, do not promote: record what is known, set `WAITING_FOR_USER` with the question, and stop after step 5.
+## 3. Record (when the in-flight check finds a sealed record)
+
+1. Read the sealed `worker-report.md`, then run `tools/recompute_primary.py E00NN --control <incumbent> --control-cutoffs <c7> <c17>` (add `--extra` for descriptive contrasts). It verifies the manifest and recomputes the primary. For a resumed record whose selection spans another record's looks, check the selection in the sealed `summary.json` instead of the script's own-curve line.
+2. Decide whether the record can be promoted:
+   - If anything fails to reproduce, or the record is a sealed gate failure or an unresolved failure, do not promote. Record what is known, set `WAITING_FOR_USER` with the question, and stop after step 5.
+   - A sealed numerical failure (a non-finite value) is a valid completion. Record it and count it.
 3. Before claiming anything is missing, check the sealed summary keys. Check every superlative ("lowest", "first", "every") against the ledger and sealed references.
-4. Write `result.md` in the structure of the latest result (decision, table, contrasts, fragility if applicable, reading, checks, run and deviations, archive with checkpoint and source digests). Report interactions with intervals as resolved or unresolved; read zero-ablations as co-adaptation; note when diagnostics compare different cutoffs.
-5. Update the README: add the ledger row (review column `Pending (batch NN)`), the candidates list, the incumbent and count line, and one narrative sentence.
+4. Write `result.md` in the structure of the latest result:
+   - sections: decision, table, contrasts, fragility if applicable, reading, checks, run and deviations, and archive with checkpoint and source digests;
+   - report interactions with intervals, as resolved or unresolved;
+   - read zero-ablations as co-adaptation;
+   - note when diagnostics compare different cutoffs.
+5. Update the README:
+   - add the ledger row, with review column `Pending (batch NN)`;
+   - update the candidates list and the incumbent and count line;
+   - add one narrative sentence.
 6. Apply the counting rule from the plan: promote only if the primary EMA gain is ≥ 0.005, both seeds are positive and the bootstrap lower bound is > 0. A promotion resets the count to zero and makes the record the incumbent; any other valid completion adds one.
-7. Commit the five worker source files, `result.md` and README by name ("Record E00NN …"), and push.
+7. Commit the worker's source files, `result.md` and README by name ("Record E00NN …"), and push.
+8. Hand over (§5). If this was a batch's fifth record, the next action is to dispatch that batch's review. Otherwise it is the next experiment. Do not start it in the same session.
 
 ## 4. Review (after the fifth record of a batch)
 
-Dispatch the Opus reviewer with a brief like the batch-13 one (read-only; leakage, unfair comparisons, recomputation, unsupported conclusions, coordinator errors, ranked follow-ups with a registered closing rule, items for the user). Spot-check its new claims against sealed files, publish it as `reviews/batch-NN.md`, apply its required corrections with exact-once replacements, set the five rows' review column, write `proposals/batch-(NN+1).md` from its follow-ups, and commit and push ("Publish batch-NN review …"). If the review raises a decision for the user that the proposal makes blocking, set `WAITING_FOR_USER`.
+1. **Dispatch** (when `next_action` is to dispatch the review):
+   - Send the Opus reviewer a brief like the batch-13 one. It is read-only and covers leakage, unfair comparisons, recomputation, unsupported conclusions, coordinator errors, ranked follow-ups with a registered closing rule, and items for the user.
+   - Tell it to write its full review to `reviews/batch-NN/review-draft.md` in the archive, the only file it may write, and to end the file with the line `<!-- review complete -->`.
+   - Hand over at once (§5). Set `in_flight` to the batch-NN review with the dispatch time (UTC) and `next_action` to "publish batch-NN review once the draft is complete". Then end.
+2. **Publish** (when the in-flight check finds the draft complete):
+   - Spot-check the review's new claims against sealed files, and publish it as `reviews/batch-NN.md`.
+   - Apply its required corrections with exact-once replacements.
+   - Set the five rows' review column.
+   - Write `proposals/batch-(NN+1).md` from its follow-ups.
+   - Commit and push ("Publish batch-NN review …").
+   - If the review raises a decision for the user that the proposal makes blocking, set `WAITING_FOR_USER`.
+   - Hand over (§5).
 
-## 5. Hand over (always the last step of a cycle)
+## 5. Hand over (always the last step of a session that took the lock)
 
-Rewrite `STATE.md` completely (replace it; keep it short), release the lock (`lock: free`), commit `STATE.md` alone ("Update coordinator state …") and push. End the session.
+Rewrite `STATE.md` completely (replace it; keep it short) and release the lock (`lock: free`). Set `in_flight` to whatever is still running, or `none`. Commit `STATE.md` alone ("Update coordinator state …"), push, and end the session.
 
 Stop rules, checked when writing the new state:
 - the count reaches 15 → `STOPPED`, with the next action "close the partial batch, freeze C0002 per the ledger's procedure — needs the user";
@@ -57,8 +124,41 @@ Stop rules, checked when writing the new state:
 
 ## Worker brief template
 
-> You are the coding and evaluation worker for experiment E00NN in the QuantumGrav autoencoder research program. Working directory: the repository root above (branch `autoencoder-audit-fixes`). Use `.venv/bin/python`. Read `AGENTS_claude.md` and `guidelines_claude.md`, then the plan `experiments/autoencoder-program/experiments/E00NN/plan.md`. Plan SHA-256 `…`; launch commit `…`; verify both first. Execute the plan exactly, in order: storage checks, smoke test, preflight, fit, select and score, analyse, seal, read back. Archive root `…/E00NN/attempt-01/`. Write new source only under `experiments/autoencoder-program/experiments/E00NN/`. [One paragraph naming the base runner and the key implementation notes.]
+> You are the coding and evaluation worker for experiment E00NN in the QuantumGrav autoencoder research program. Working directory: the repository root above (branch `autoencoder-audit-fixes`). Use `.venv/bin/python`. Read `AGENTS_claude.md` and `guidelines_claude.md`, then the plan `experiments/autoencoder-program/experiments/E00NN/plan.md`. Plan SHA-256 `…`; launch commit `…`; verify both first. Archive root `…/E00NN/attempt-01/`. Write new source only under `experiments/autoencoder-program/experiments/E00NN/`. [One paragraph naming the base runner and the key implementation notes.]
 >
-> Rules: no state-changing git commands; never stage, move or delete `analysis/`; never read the pilot test payloads or metrics or the A0001 cohort; never delete anything under the attempt directory (rename a failed smoke directory and name it in `repair-log.json`); if the plan is inconsistent or a consumed manifest has no recorded digest, stop before the real fit and report; halt on any failed gate; a non-finite value is a valid failure (seal and report, no retry); run the two seeds as parallel background processes and wait with blocking loops `n=0; while kill -0 PID 2>/dev/null && [ $n -lt 3 ]; do sleep 58; n=$((n+1)); done; date`, each call under 10 minutes; check sealed summary keys before calling anything missing; leave no background processes (stale PID 35211 is not yours).
+> **Status file.** First create the attempt directory and write `pipeline-status.json` with `stage: "worker"` and `started_utc`.
 >
-> **Report.** Write the full report (commands, digests, runtime, every gate, selection table, all contrasts, diagnostics, deviations, first unresolved failure) to `E00NN/attempt-01/worker-report.md` **before sealing**, so it is in the manifest. Your final message must be a summary of at most 40 lines: verdict, sealed manifest SHA-256, source file SHA-256s, checkpoint SHA-256s, selected looks and cutoffs, primary mean, interval and seed deltas, raw secondary, any failed gate, every deviation in one line each, and decisions for the coordinator.
+> **Your part (interactive).** Do the storage checks, implementation, smoke test, preflight and time projection. If any of them fails, or the plan is inconsistent, or a consumed manifest has no recorded digest:
+> 1. Write the reason to `worker-report.md`.
+> 2. Set `stage: "preflight_failed"` with `last_error`.
+> 3. Stop. Launch nothing.
+>
+> **The detached pipeline.** Write `pipeline.py` under the experiment's source folder. It runs fit → select and score → analyse → write `worker-report.md` → seal → read back, unattended. It must:
+> - run the two seeds' fits as parallel child processes and wait for both;
+> - update `pipeline-status.json` (`stage: "pipeline"`, `pid`, `heartbeat_utc`, current step) at least every 10 minutes and at every stage change;
+> - generate the full `worker-report.md` itself before sealing. It covers commands, digests, runtime, every gate, the selection table, all contrasts, diagnostics, deviations and the first unresolved failure. Put the worker's pre-launch notes at its top;
+> - on any failed gate, exception or non-finite value: write a failure record and the report, seal what exists, and set `stage: "failed_sealed"` with `last_error`. Never retry. A non-finite value is a valid failure;
+> - on success, set `stage: "sealed"` after the read-back passes.
+>
+> Launch it detached: `nohup .venv/bin/python …/pipeline.py … > …/attempt-01/pipeline.log 2>&1 &`. Record the PID, confirm the first heartbeat and that both fits have started, then end. Do not wait for the fit.
+>
+> **Rules.**
+> - No state-changing git commands.
+> - Never stage, move or delete `analysis/`.
+> - Never read the pilot test payloads or metrics or the A0001 cohort.
+> - Never delete anything under the attempt directory. Rename a failed smoke directory and name it in `repair-log.json`.
+> - Halt on any failed gate.
+> - Check sealed summary keys before calling anything missing.
+> - Leave no background processes other than the pipeline. Stale PID 35211 is not yours.
+>
+> **Final message.** At most 20 lines:
+> - the verdict so far (launched, or preflight failed);
+> - the pipeline PID and start time;
+> - the source file SHA-256s, including `pipeline.py`;
+> - the preflight gate results;
+> - the time projection;
+> - every deviation, one line each.
+
+## Reviewer brief additions
+
+> Your assignment is read-only: write nothing except `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/reviews/batch-NN/review-draft.md` (create the folder). Write the complete review there, and end the file with the line `<!-- review complete -->` only when it is finished. Your final message is one line confirming the path.
