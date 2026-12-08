@@ -6,7 +6,7 @@ A scheduled task starts a fresh coordinator session every hour. Each session rea
 - dispatch a batch review;
 - publish a finished review.
 
-It then hands over and ends. No session waits for a long-running worker or reviewer. Each writes its outcome to files that a later session reads. The ledger ([README.md](README.md)), the current batch proposal and the latest result files hold everything else. Do not read old transcripts.
+It then hands over and ends. **Exception (user instruction, 2026-12-08):** a session that records an experiment (§3) continues straight into the next dispatch, the next experiment (§2) or the batch review (§4.1), and hands over once at the end, so a new worker or reviewer is already running when it ends. It never chains further: no session records the experiment it dispatched. No session waits for a long-running worker or reviewer. Each writes its outcome to files that a later session reads. The ledger ([README.md](README.md)), the current batch proposal and the latest result files hold everything else. Do not read old transcripts.
 
 Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGrav`, branch `autoencoder-audit-fixes`. Program folder: `experiments/autoencoder-program/`. Archive: `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/`. Python: `.venv/bin/python`.
 
@@ -71,7 +71,7 @@ The draft is `reviews/batch-NN/review-draft.md` in the archive. It is complete w
    - list every locked manifest.
 3. Add the registration sentence to the README narrative, commit the plan and README ("Register E00NN …"), and push. Record the commit and the plan's SHA-256.
 4. Dispatch the worker with the template below.
-5. **Hand over at once (§5).** In the new state:
+5. **Hand over at once (§5)** (if this session also recorded an experiment, this is its single hand-over). In the new state:
    - set `in_flight` to E00NN with the dispatch time (UTC);
    - set `next_action` to "record E00NN once sealed";
    - release the lock.
@@ -96,7 +96,11 @@ The draft is `reviews/batch-NN/review-draft.md` in the archive. It is complete w
    - add one narrative sentence.
 6. Apply the counting rule from the plan: promote only if the primary EMA gain is ≥ 0.005, both seeds are positive and the bootstrap lower bound is > 0. A promotion resets the count to zero and makes the record the incumbent; any other valid completion adds one.
 7. Commit the worker's source files, `result.md` and README by name ("Record E00NN …"), and push.
-8. Hand over (§5). If this was a batch's fifth record, the next action is to dispatch that batch's review. Otherwise it is the next experiment. Do not start it in the same session.
+8. Continue in the same session, keeping the lock, without re-reading files already read:
+   - First check the stop rules of §5 and the record's own decision. If the count reached 15, the record is unresolved, or a user question is pending, skip the dispatch and hand over (§5) with that state.
+   - If this was a batch's fifth record, dispatch that batch's review (§4.1).
+   - Otherwise register and dispatch the next experiment (§2), with the README registration sentence in its own "Register E00NN …" commit.
+   - Then hand over once (§5): `in_flight` names the newly dispatched worker or review. Do not wait for it; the experiment itself runs outside this session and a later session records it.
 
 ## 4. Review (after the fifth record of a batch)
 
