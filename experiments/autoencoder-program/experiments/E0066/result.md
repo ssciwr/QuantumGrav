@@ -12,7 +12,7 @@ The coordinator re-verified the manifest, recomputed the primary from the sealed
 | Arm | Seed 7 look / cutoff / F1 | Seed 17 look / cutoff / F1 | Mean |
 | --- | --- | --- | ---: |
 | **E0066 EMA (primary)** | 2,817 / 0.61 / 0.9557089 | 2,837 / 0.59 / 0.9574747 | 0.9565918 |
-| E0066 raw | 2,697 / 0.54 / 0.9511708 | 2,877 / 0.57 / 0.9545125 | 0.9528417 |
+| E0066 raw | 2,697 / 0.54 / 0.9511708 | 2,877 / 0.57 / 0.9545125 | 0.9528416 |
 | E0066 EMA, truncated to looks 0–1,440 | 1,365 / 0.61 / 0.9545268 | 1,436 / 0.60 / 0.9532804 | 0.9539036 |
 | E0066 raw, truncated | 1,323 / 0.54 / 0.9509863 | 1,414 / 0.57 / 0.9480814 | 0.9495339 |
 | E0058 EMA (control, locked) | 1,439 / 0.52 / 0.9501421 | 1,376 / 0.58 / 0.9505489 | 0.9503455 |
@@ -41,13 +41,13 @@ The truncated arms equal E0065's selections exactly (same checkpoint digests, bi
 | E0066 − E0065 (budget step on E0065's recipe) | +0.002688 | [0.000301, 0.005069] | +0.001182 / +0.004194 |
 | Interaction (E0066 − E0065) − (E0059 − E0058) | −0.000408 | [−0.003628, 0.002728] | −0.001688 / +0.000871 |
 
-**Fragility (within 1 SE of the margin, so the standing block applies).** The primary is 0.78 bootstrap SE (0.001599) above the margin. Leave-one-out means range from +0.005694 to +0.006882; removing the single most favourable graph leaves +0.005694, still above the margin. Removing the least favourable graphs gives +0.006882 (k = 1) to +0.008191 (k = 5); the most-favourable leave-k-out beyond k = 1 was not tabulated. Per-seed intervals were [0.000942, 0.010275] (seed 7) and [0.002757, 0.011074] (seed 17). Per graph the candidate is favoured 36 to 27 (1 tie) on seed 7 and 41 to 23 on seed 17. The median-unbiased estimate conditional on clearing the margin is +0.005411 (descriptive). Both split-half and both leave-one-out intervals exclude zero; the two control-locked means (+0.0047 and +0.0049) fall just below the margin and the two re-calibrated means (+0.0059 and +0.0057) above it.
+**Fragility (within 1 SE of the margin, so the standing block applies).** The primary is 0.78 bootstrap SE (0.001599) above the margin. Leave-one-out means range from +0.005694 to +0.006882; removing the single most favourable graph leaves +0.005694, still above the margin. Removing the 1, 2, 3 and 5 most favourable graphs leaves +0.005694, +0.005178, +0.004723 and +0.003947 (below the margin from k = 3; sealed in `analysis-extra.json`); removing the least favourable gives +0.006882 (k = 1) to +0.008191 (k = 5). Per-seed intervals were [0.000942, 0.010275] (seed 7) and [0.002757, 0.011074] (seed 17). Per graph the candidate is favoured 36 to 27 (1 tie) on seed 7 and 41 to 23 on seed 17. The median-unbiased estimate conditional on clearing the margin is +0.005411 (descriptive). Both split-half and both leave-one-out intervals exclude zero; the two control-locked means (+0.0047 and +0.0049) fall just below the margin and the two re-calibrated means (+0.0059 and +0.0057) above it.
 
 **Reading.**
 - **The budget step adds about the same on both recipes.** On E0065's recipe the doubling added +0.0027 [0.0003, 0.0051]; on E0058's recipe (E0059) it added +0.0031. The interaction is −0.0004 [−0.0036, +0.0027], unresolved: no evidence that Q changes the return to budget, in either direction. The promotion stacks two resolved sub-margin steps (E0065's +0.0036, then +0.0027) that the margin could not promote singly.
 - **Fit kept improving.** Over looks 2,760–2,880 EMA development NLL was 30.69 and 28.71 against E0059's 31.65 and 31.97, and training loss 34.5 and 35.3 against 36.9 and 37.9. The training-subset to development gap (EMA) was 4.1 and 2.0 nats against E0059's 3.5 and 1.7, so part of the extra fit again does not transfer. The selected EMA states (looks 2,817 and 2,837) have development NLL 30.32 and 28.35, below E0059's 552,960-update states (31.33 and 31.60).
 - **F1 has flattened.** Over looks 2,640–2,880 the free-F1 curve slopes are within about 1 × 10⁻⁵ per 10,000 updates of zero at both curve cutoffs, where E0059's were still rising (seed 7 raw at 0.52: −4.5 × 10⁻⁶ against +3.5 × 10⁻⁴). A further doubling of this recipe at this rate is unlikely to clear the margin.
-- **Errors.** The true-prefix minus free gap was +0.005864 [0.004666, 0.007168], below E0055's +0.007487. Pooled over seeds: 1,222 missed cover links (492 blocked, 730 never proposed), 691 spacelike false proposals, 70 comparable non-cover proposals, and 21,820 correct accepts. These are at the selected cutoffs; the sealed summary also has them at E0058's cutoffs.
+- **Errors.** The true-prefix minus free gap was +0.005864 [0.004666, 0.007168]. Paired against E0058's (+0.007184) it is −0.001320 [−0.002367, −0.000302] at the selected cutoffs and −0.000750 [−0.001788, 0.000262] at E0058's cutoffs, so about half of the narrowing comes from the higher selected cutoffs. Pooled over seeds: 1,222 missed cover links (492 blocked, 730 never proposed), 691 spacelike false proposals, 70 comparable non-cover proposals, and 21,820 correct accepts. These are at the selected cutoffs; the sealed summary also has them at E0058's cutoffs.
 - **Co-adaptation.** Zeroing `second_glob2`, `second_glob` or `branch2_out` on seed 7 raw costs 0.26–0.40 F1 on every graph. As in E0065 this measures co-adaptation, not attribution.
 - **Clip.** In the resumed segment the clip at 1,000 acted on 164 of 276,480 updates on seed 7 (0.06%, maximum 1,565, none above 10⁴), against 839 (0.30%, maximum 6.9 × 10⁴) in E0065's half. All values were finite.
 
@@ -75,7 +75,7 @@ The [plan](plan.md) was pushed at launch commit `fe44a62` (SHA-256 `4c64522d12d7
 
 The pre-fit projection, multiplied by 1.2, was about 15,200–15,400 s, against the 42,600 s run-stage deadline.
 
-**Deviations.** None. No launch failed and nothing was deleted.
+**Deviations.** None is scientific, and no launch failed. The inherited launcher removed its own write-probe files and the resume gate removed its 96-update scratch state under the attempt directory, contrary to the plan's rule; neither held evidence (batch-14 review).
 
 ## Archive
 

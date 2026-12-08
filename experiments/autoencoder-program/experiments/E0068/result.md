@@ -1,6 +1,6 @@
 # E0068 second-half rate 0.001, resumed from E0065's end state
 
-**Decision: not promoted; valid completion.** Halving the Adam rate from 0.002 to 0.001 for updates 276,481–552,960, on E0066's stream from E0065's end state, raised mean development free ordered cover-link F1 on the EMA primary arm from 0.9565918 (E0066) to 0.9591389.
+**Decision: not promoted; valid completion.** Halving the Adam rate from 0.002 to 0.001 for updates 276,481–552,960, on E0066's stream from E0065's end state, raised mean development free ordered cover-link F1 on the EMA primary arm from 0.9565918 (E0066) to 0.9591388.
 
 - The paired gain was **+0.002547**, with a 95% interval of [0.000700, 0.004398]: resolved, but below the margin.
 - Both seeds were positive: +0.002827 for seed 7 and +0.002267 for seed 17.
@@ -11,7 +11,7 @@ The coordinator re-verified the manifest (539 artifacts, none bad) and recompute
 
 | Arm | Seed 7 look / cutoff / F1 | Seed 17 look / cutoff / F1 | Mean |
 | --- | --- | --- | ---: |
-| **E0068 EMA (primary)** | 2,777 / 0.65 / 0.9585363 | 2,842 / 0.63 / 0.9597414 | 0.9591389 |
+| **E0068 EMA (primary)** | 2,777 / 0.65 / 0.9585363 | 2,842 / 0.63 / 0.9597414 | 0.9591388 |
 | E0068 raw | 2,749 / 0.57 / 0.9559220 | 2,789 / 0.52 / 0.9583793 | 0.9571507 |
 | E0068 EMA, truncated to looks 0–1,440 | 1,365 / 0.61 / 0.9545268 | 1,436 / 0.60 / 0.9532804 | 0.9539036 |
 | E0068 raw, truncated | 1,323 / 0.54 / 0.9509863 | 1,414 / 0.57 / 0.9480814 | 0.9495339 |
@@ -50,12 +50,12 @@ The difference between these two is the primary contrast, +0.002547, resolved. T
 ## Reading
 
 - **The lower second-half rate helped, more than registered.** The expectation was −0.002 to +0.002; the estimate, +0.0025, is just above it and resolved, with both seeds and every threshold diagnostic positive. The control-locked diagnostics (+0.0021 and +0.0025) stay close to the primary, so little of it is cutoff calibration.
-- **The gain comes from less iterate noise.** The raw arm gained more (+0.0043) than the EMA arm, and EMA − own raw fell from E0066's +0.0038 to +0.0020 (both resolved; the difference between them is not tested). Over looks 2,760–2,880 the raw development NLL medians were 32.15 and 31.26, against E0066's 34.90 and 32.97, and the EMA medians 29.35 and 28.30, against 30.69 and 28.71: the raw−EMA NLL gap narrowed from about 4.2 nats to about 2.9. The selected EMA states have development NLL 29.01 (seed 7, against E0066's 30.32) and 28.00 (seed 17, against 28.35).
+- **The gain is consistent with less iterate noise, though not only that.** The EMA arm, which already averages iterate noise, also gained, and training loss fell by 3.2–3.5 nats (next bullet), so better optimisation at the lower rate contributes too; this record does not separate the two. The raw arm gained more (+0.0043) than the EMA arm, and EMA − own raw fell from E0066's +0.0038 to +0.0020 (both resolved; the difference between them is not tested). Over looks 2,760–2,880 the raw development NLL medians were 32.15 and 31.26, against E0066's 34.90 and 32.97, and the EMA medians 29.35 and 28.30, against 30.69 and 28.71: the raw−EMA NLL gap narrowed from about 4.2 nats to about 2.9. The selected EMA states have development NLL 29.01 (seed 7, against E0066's 30.32) and 28.00 (seed 17, against 28.35).
 - **It fits the training rows more, and the train–development gap widened a little.** Training loss medians were 31.06 and 32.09, against 34.51 and 35.29. The EMA training-subset NLL on the first 64 original pool rows fell to 24.88 and 25.48 (against 26.57 and 26.73), so the training-subset to development EMA gap rose from 4.1 and 2.0 nats to 4.5 and 2.8. This is the opposite of E0067's wider pool, which narrowed the gap.
 - **F1 slopes.** Over looks 2,640–2,880, seed 7's EMA curves were still rising (+0.00012 and +0.00007 per 10,000 updates at cutoffs 0.52 and 0.54, against E0066's −0.00006); seed 17's were flat (−0.00001 and +0.00004 at 0.58 and 0.64, against −0.00008 and +0.00007). These slopes are at the fixed curve cutoffs, not the selected ones.
 - **Errors.** At the selected cutoffs the true-prefix minus free gap was +0.004924 [0.003756, 0.006181], against E0066's +0.005864; the paired difference is −0.000940 [−0.001606, −0.000263], resolved. At E0066's cutoffs it is −0.000303 [−0.001189, 0.000601], unresolved, so the narrower gap is largely the higher selected cutoffs. Pooled over seeds at the selected cutoffs: 1,195 missed cover links (416 blocked, 779 never proposed), 606 spacelike false proposals, 63 comparable non-cover proposals and 21,847 correct accepts, against E0066's 1,222 (492, 730), 691, 70 and 21,820. These compare different cutoffs (0.65 and 0.63 against 0.61 and 0.59); at E0066's cutoffs E0068 has 1,166 missed (468, 698), 671 spacelike, 61 comparable non-cover and 21,876 correct accepts.
 - **Co-adaptation.** At the selected EMA states, zeroing `branch_out` costs 0.74 (seed 7) and 0.42 (seed 17) F1, `second_glob2` 0.40 and 0.69, `second_glob` 0.37 and 0.42, and `branch2_out` 0.20 and 0.51, worse on every graph. As before this measures co-adaptation, not attribution.
-- **Clip.** In the resumed segment the pre-clip gradient norm had medians 460 (seed 7) and 517 (seed 17), against 401 and 440 over E0065's first half. The clip at 1,000 acted on 693 updates on seed 7 (0.25%, maximum 2,318) and 2,810 on seed 17 (1.02%, maximum 2,193), against E0066's 164 and 606. None was above 10⁴; all values were finite. At the lower rate the gradient norms grew, so the clip acted more often; it remains a small fraction of updates.
+- **Clip.** In the resumed segment the pre-clip gradient norm had medians 460 (seed 7) and 517 (seed 17), against 423 and 473 in E0066's same segment (401 and 440 over E0065's first half). The clip at 1,000 acted on 693 updates on seed 7 (0.25%, maximum 2,318) and 2,810 on seed 17 (1.02%, maximum 2,193), against E0066's 164 and 606. None was above 10⁴; all values were finite. At the lower rate the gradient norms grew, so the clip acted more often; it remains a small fraction of updates.
 - **Next.** Q14 now holds E0067 (wider second-half pool) and E0068 (lower second-half rate). Both act only after update 276,480, so batch 14's closing rule makes E0070 one second-half branch from E0065's end state combining them. E0069 (rate warm start) runs first; E0066's interaction was −0.0004, unresolved, so the third-branch replacement does not apply.
 
 ## Checks
@@ -90,6 +90,7 @@ The pre-fit projection, multiplied by 1.2, was 34,821 s (smoke-based, which incl
 - The first smoke run failed a smoke-only identity check (its 4-pass orientation file was compared with E0066's 1,440-pass file). The smoke comparison became a prefix comparison; the real-run check (exact equality) is unchanged. The failed smoke directory is preserved as `smoke-test-failed-01` (`repair-log.json`).
 - `seal.py` gained `--failed` and `--smoke`. `pipeline-status.json` and `pipeline.log` are excluded from the sealed manifest because they change after sealing.
 - HEAD moved from the launch commit to `2a4a78c` during the run (coordinator state commits only); `launch.json` records both.
+- Like E0066's, this runner does not restore the global RNG state on resume, although the plan says it loads it. The resume gate's raw, EMA and Adam states were bitwise equal with unequal global RNG states, so the global RNG does not steer the parameters (batch-14 review).
 
 ## Archive
 
