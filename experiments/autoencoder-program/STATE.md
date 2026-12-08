@@ -3,7 +3,7 @@
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
 - **status:** RUNNING
-- **lock:** free
+- **lock:** held by scheduled coordinator session, since 2026-12-08T13:08Z
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54 (`c19c9542…`), seed 17 look 2877 cutoff 0.57 (`c5a3bb10…`), F1 0.9528416 (exact 0.95284163). Manifest `019d7015…`.
 - **count:** 3 of 15 (E0067, E0068, E0069)
 - **batch:** 14, [proposal](proposals/batch-14.md). Q14 = {E0067, E0068}. E0070 (the closing-rule combination: second half from E0065's end state on E0067's 12,288-graph stream at Adam 0.001) registered at `6541636`, plan SHA-256 `8a84dc97ba7886e9a2e86efded77d6ad0f5093c67b6eebafea2bb75f90859385`. It is the batch's fifth record after E0066; the batch-14 review follows it.
