@@ -8,7 +8,7 @@ A scheduled task starts a fresh coordinator session every hour. Each session rea
 
 It then hands over and ends. **Exception (user instruction, 2026-12-08):** a session that records an experiment (§3) continues straight into the next dispatch, the next experiment (§2) or the batch review (§4.1), and hands over once at the end, so a new worker or reviewer is already running when it ends. It never chains further: no session records the experiment it dispatched. No session waits for a long-running worker or reviewer. Each writes its outcome to files that a later session reads. The ledger ([README.md](README.md)), the current batch proposal and the latest result files hold everything else. Do not read old transcripts.
 
-Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGrav`, branch `autoencoder-audit-fixes`. Program folder: `experiments/autoencoder-program/`. Archive: `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/`. Python: `.venv/bin/python`.
+Repository root: `/Users/fabian/Desktop/Local Calculations/git_projects/Causal Sets/QuantumGrav`, branch `autoencoder-audit-fixes` (until 2026-12-09 the program ran on an arm64 host at `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGrav`; records E0071 and earlier were produced there). Program folder: `experiments/autoencoder-program/`. Archive: `/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program/`. Python: `QuantumGravPy/.venv-intel/bin/python` (Intel x86_64, CPU torch 2.2.2, numpy < 2), set up as described in `QuantumGravPy/use_on_this_machine.md`. The coordinator's numpy-only tools (`tools/recompute_primary.py`) also run under it.
 
 ## User constraints (verbatim, always in force)
 
@@ -19,6 +19,8 @@ Repository root: `/Users/fabianwagner/Desktop/git_projects/Causal sets/QuantumGr
 - Delegate implementation and runs to a fresh Sonnet subagent (model `sonnet`, effort `low`, type `general-purpose`, background). Reviews go to a fresh Opus subagent (model `opus`, effort `xhigh`, type `general-purpose`, background), read-only except for its one draft file. Never fork.
 - **Never wait for a worker or reviewer.** After dispatching, hand over and end the session. If a worker or reviewer notification later arrives in a session that has already handed over, reply with one line and do nothing else: read nothing, record nothing. A later scheduled session acts on the files.
 - Never start other sessions, and never create, change or delete scheduled tasks.
+- **This machine (user instruction, 2026-12-09).** It has compatibility issues: always read `QuantumGravPy/use_on_this_machine.md` (local, untracked) before running anything, and follow it. Install packages only with its constraints file.
+- **Memory (user instruction, 2026-12-09).** The machine has 64 GB of RAM, and no run may exceed it. Every plan and pipeline carries a memory safeguard: the preflight measures each child process's peak RSS and projects the total for all processes that run in parallel; a projection above 48 GiB is a preflight failure. During the run the pipeline polls the total RSS of itself and its children at least every 30 s, and if it exceeds 56 GiB it terminates the children and seals as `failed_sealed` with `last_error` naming the memory cap. Reduce parallelism (for example, run seeds sequentially) only through a registered plan amendment.
 
 ## 1. Gate (always; keep it cheap)
 
@@ -128,23 +130,24 @@ Stop rules, checked when writing the new state:
 
 ## Worker brief template
 
-> You are the coding and evaluation worker for experiment E00NN in the QuantumGrav autoencoder research program. Working directory: the repository root above (branch `autoencoder-audit-fixes`). Use `.venv/bin/python`. Read `AGENTS_claude.md` and `guidelines_claude.md`, then the plan `experiments/autoencoder-program/experiments/E00NN/plan.md`. Plan SHA-256 `…`; launch commit `…`; verify both first. Archive root `…/E00NN/attempt-01/`. Write new source only under `experiments/autoencoder-program/experiments/E00NN/`. [One paragraph naming the base runner and the key implementation notes.]
+> You are the coding and evaluation worker for experiment E00NN in the QuantumGrav autoencoder research program. Working directory: the repository root above (branch `autoencoder-audit-fixes`). Use `QuantumGravPy/.venv-intel/bin/python`. Read `QuantumGravPy/use_on_this_machine.md` first (this Intel Mac has compatibility constraints; follow it), then `AGENTS_claude.md` and `guidelines_claude.md`, then the plan `experiments/autoencoder-program/experiments/E00NN/plan.md`. Plan SHA-256 `…`; launch commit `…`; verify both first. Archive root `…/E00NN/attempt-01/`. Write new source only under `experiments/autoencoder-program/experiments/E00NN/`. [One paragraph naming the base runner and the key implementation notes.]
 >
 > **Status file.** First create the attempt directory and write `pipeline-status.json` with `stage: "worker"` and `started_utc`.
 >
-> **Your part (interactive).** Do the storage checks, implementation, smoke test, preflight and time projection. If any of them fails, or the plan is inconsistent, or a consumed manifest has no recorded digest:
+> **Your part (interactive).** Do the storage checks, implementation, smoke test, preflight, time projection and memory projection (the machine has 64 GB of RAM: measure each child's peak RSS in the smoke test or preflight and project the parallel total; above 48 GiB is a preflight failure). If any of them fails, or the plan is inconsistent, or a consumed manifest has no recorded digest:
 > 1. Write the reason to `worker-report.md`.
 > 2. Set `stage: "preflight_failed"` with `last_error`.
 > 3. Stop. Launch nothing.
 >
 > **The detached pipeline.** Write `pipeline.py` under the experiment's source folder. It runs fit → select and score → analyse → write `worker-report.md` → seal → read back, unattended. It must:
 > - run the two seeds' fits as parallel child processes and wait for both;
+> - enforce the memory safeguard: poll the total RSS of the pipeline and its children at least every 30 s, record the peak in `pipeline-status.json`, and above 56 GiB terminate the children and seal as `failed_sealed` with `last_error` "memory cap";
 > - update `pipeline-status.json` (`stage: "pipeline"`, `pid`, `heartbeat_utc`, current step) at least every 10 minutes and at every stage change;
 > - generate the full `worker-report.md` itself before sealing. It covers commands, digests, runtime, every gate, the selection table, all contrasts, diagnostics, deviations and the first unresolved failure. Put the worker's pre-launch notes at its top;
 > - on any failed gate, exception or non-finite value: write a failure record and the report, seal what exists, and set `stage: "failed_sealed"` with `last_error`. Never retry. A non-finite value is a valid failure;
 > - on success, set `stage: "sealed"` after the read-back passes.
 >
-> Launch it detached: `nohup .venv/bin/python …/pipeline.py … > …/attempt-01/pipeline.log 2>&1 &`. Record the PID, confirm the first heartbeat and that both fits have started, then end. Do not wait for the fit.
+> Launch it detached: `nohup QuantumGravPy/.venv-intel/bin/python …/pipeline.py … > …/attempt-01/pipeline.log 2>&1 &`. Record the PID, confirm the first heartbeat and that both fits have started, then end. Do not wait for the fit.
 >
 > **Rules.**
 > - No state-changing git commands.
