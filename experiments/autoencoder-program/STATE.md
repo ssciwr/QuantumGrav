@@ -3,7 +3,7 @@
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
 - **status:** WAITING_FOR_USER
-- **lock:** free
+- **lock:** held by coordinator session, since 2026-12-09T07:13:16Z
 - **question for the user:** The program has moved from the arm64 host (records up to E0071) to this Intel i7-8700B Mac (CPU torch 2.2.2, `QuantumGravPy/.venv-intel`). E0072 is registered in batch 15 with bitwise gates against E0070's arm64 trajectory and control replays that must equal the archive; these will very likely not hold across CPU architectures and torch versions, and fits will run slower. How to proceed? Options: (a) run batch 15 on this host after a registered amendment that turns cross-host bitwise gates into same-host bitwise gates plus stated tolerances against the archive, and records the host change as a factor in every matched contrast; (b) run E0072 onwards on the arm64 host only; (c) stop the loop here (count 5 of 15) and freeze C0002.
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54 (`c19c9542…`), seed 17 look 2877 cutoff 0.57 (`c5a3bb10…`), F1 0.9528416. Manifest `019d7015…`.
 - **count:** 5 of 15 (E0067–E0071).

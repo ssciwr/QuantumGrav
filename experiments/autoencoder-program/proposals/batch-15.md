@@ -50,3 +50,22 @@ After E0075, the batch-15 review runs before any further experiment.
 - The 0.005 margin: the review recommends keeping it; any change (for example 0.003 with a lower bound above 0.001) would be registered prospectively at a batch boundary and would not re-adjudicate E0068 or E0070.
 - Optional descriptive C0002 comparators: recommended E0058 EMA and the best sub-margin state at freeze time (currently E0070 or E0068 EMA); optional E0055 EMA; E0059 and E0065 EMA not recommended. C0002 must also be checked against train-extra-03.
 - Early stop after batch 15 if E0071's continuation does not beat E0070.
+
+## Amendment 1 (2026-12-09): host change, H0001 bridge
+
+Registered after E0071's record and before any E0072 plan. Records up to E0071 ran on an arm64 Mac. From now on the program runs on an Intel Mac: i7-8700B, 64 GB RAM, CPU torch 2.2.2 in `QuantumGravPy/.venv-intel`, set up as `QuantumGravPy/use_on_this_machine.md` describes. Batch 15's bitwise gates against arm64 floating-point artifacts cannot be expected to hold here. The user chose to continue on this host and to rerun important intermediate experiments as benchmarks.
+
+1. **H0001, the host bridge** ([plan](../experiments/H0001/plan.md)), runs next. It is outside the count and not a candidate. It has two arms:
+   - **S arm.** Re-score the selected EMA and raw states of E0065, E0066, E0070 and E0071 on this host, and compare them with the archived grids.
+   - **T arm.** Rerun E0070's last 69,120 updates at constant 0.001 from its 483,840 state.
+2. **Promotion basis from E0072 on.** If the S arm reproduces every archived grid bitwise, nothing changes. Otherwise:
+   - the control is E0066 re-scored on this host (H0001's grids);
+   - control-replay gates compare against those grids;
+   - arm64 references are re-scored on this host where H0001 provides them.
+
+   The margin rule is unchanged.
+3. **Gates.** Integer artifacts (streams, traces, orientations, permutations, file digests) and same-host equalities (resume equality, replays on this host) stay bitwise gates. Cross-host floating-point equalities become descriptive, reported with their differences. No other gate is relaxed.
+4. **E0072** keeps its design: the linear cool-down on E0070's 483,840 state. Its matched reference becomes H0001's T arm: same host, same start state and same stream, constant rate. E0072 − E0070 (arm64) is reported as well, with the host noise from H0001.
+5. **E0073–E0075.** They are re-checked against H0001's measured speed before their plans are written. If a 276,480-update segment cannot finish within 42,600 s at ×1.2 on this host, the coordinator puts the question to the user rather than splitting or shortening the segment.
+6. **Memory.** Every record from H0001 on carries the 64 GB safeguard in CYCLE.md.
+7. **Review.** The batch-15 review also covers H0001 and this amendment.
