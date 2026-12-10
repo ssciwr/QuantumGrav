@@ -2,8 +2,9 @@
 
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
-- **status:** WAITING_FOR_USER
-- **lock:** free
+- **status:** RUNNING
+- **lock:** held by coordinator session since 2026-12-10T06:27Z
+- **user answer (2026-12-10):** option (a), "start a fresh one": dispatch a fresh H0001 worker as attempt-02, keeping attempt-01 and the partial untracked sources as-is.
 - **host:** Intel i7-8700B Mac, 64 GB RAM, `QuantumGravPy/.venv-intel` (read `QuantumGravPy/use_on_this_machine.md` before any run). Records up to E0071 ran on an arm64 host. [Batch 15 amendment 1](proposals/batch-15.md) registers the host change.
 - **incumbent:** E0066 EMA, development F1 0.9565918 (arm64-scored). Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54 (`c19c9542…`), seed 17 look 2877 cutoff 0.57 (`c5a3bb10…`), F1 0.9528416. Manifest `019d7015…`. If H0001's S arm does not reproduce the archived grids bitwise, the control from E0072 on is E0066 re-scored on this host (amendment 1).
 - **count:** 5 of 15 (E0067–E0071). H0001 is outside the count.
