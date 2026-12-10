@@ -1,6 +1,6 @@
 # Coordinator cycle procedure
 
-A scheduled task starts a fresh coordinator session every hour. Each session reads [STATE.md](STATE.md) and either exits at once or does **one** short piece of coordinator work:
+A scheduled task starts a fresh coordinator session every three hours (user instruction, 2026-12-10; hourly before). Each session reads [STATE.md](STATE.md) and either exits at once or does **one** short piece of coordinator work:
 - dispatch an experiment;
 - record a sealed experiment;
 - dispatch a batch review;
