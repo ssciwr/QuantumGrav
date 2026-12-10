@@ -69,3 +69,12 @@ Registered after E0071's record and before any E0072 plan. Records up to E0071 r
 5. **E0073–E0075.** They are re-checked against H0001's measured speed before their plans are written. If a 276,480-update segment cannot finish within 42,600 s at ×1.2 on this host, the coordinator puts the question to the user rather than splitting or shortening the segment.
 6. **Memory.** Every record from H0001 on carries the 64 GB safeguard in CYCLE.md.
 7. **Review.** The batch-15 review also covers H0001 and this amendment.
+
+## Amendment 2 (2026-12-10): 72-hour cap
+
+Registered before H0001 attempt-02's launch. On 2026-12-10 the user raised the per-experiment time cap from 12 hours to **72 hours** ("ok turn the deadline into 72hrs"). This followed H0001's smoke test, which measured about 0.25 s per update per process on the Intel host, against about 0.058 on arm64, with no gain from 1–3 intra-op threads.
+
+1. **Cap and deadline.** The cap is 72 hours per experiment. The run-stage deadline is **258,600 s (71 h 50 min)**, keeping the earlier 10-minute margin. It replaces 42,600 s wherever a plan or this proposal names it, from H0001 attempt-02 on, including item 5 of amendment 1. Time projections are still checked at ×1.2 against it.
+2. **Enforcement.** Every pipeline terminates its children when the run stage passes the deadline and seals as `failed_sealed` with `last_error` "deadline".
+3. **Unchanged.** Everything else is unchanged: the 1 GiB artifact cap, the 64 GB memory safeguard, the margin and the counting rule.
+
