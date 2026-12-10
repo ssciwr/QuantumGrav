@@ -45,10 +45,10 @@ Graph-paired, the primary favours the candidate on 48 of 64 graphs (per seed 43 
 | E0072 − T at T's cutoffs (0.52 / 0.67) | +0.000636 | [−0.000515, 0.001827] | +0.001140 / +0.000133 | unresolved |
 | E0072 − E0070 (arm64), own looks and cutoffs | +0.000919 | [−0.000376, 0.002213] | +0.001157 / +0.000680 | unresolved |
 | E0072 − E0070 at E0070's cutoffs (0.52 / 0.65) | +0.000531 | [−0.000624, 0.001731] | +0.001089 / −0.000027 | unresolved |
-| T − E0070, recomputed here (own looks and cutoffs) | −0.000198 | [−0.000552, 0.000151] | −0.000051 / −0.000344 | unresolved |
-| T − E0070, as quoted from H0001 | −0.000212 | [−0.000524, 0.000019] | | unresolved |
+| T − E0070 (host noise), own looks and cutoffs | −0.000198 | [−0.000552, 0.000151] | −0.000051 / −0.000344 | unresolved |
+| T − E0070 (host noise), at E0070's cutoffs (H0001) | −0.000212 | [−0.000524, 0.000019] | −0.000051 / −0.000373 | unresolved |
 
-The recomputed T − E0070 differs slightly from H0001's quoted value (−0.000198 against −0.000212, different interval); both are unresolved and the decision does not depend on them. The difference is referred to the batch-15 review. E0072 − E0070 (+0.0009) is about four times the host noise on this tail.
+Both T − E0070 rows equal H0001's sealed values (its result tabulates the own-cutoff and E0070-cutoff versions). E0072 − E0070 (+0.0009) is about four times the host noise on this tail.
 
 **Fragility.** The primary is 1.53 SE below the margin, outside the registered 1-SE window, so the fragility block does not apply; it was computed and is in the sealed summary. The control-locked conventions give +0.0027 and +0.0028, the re-calibrated ones +0.0042 and +0.0041; none reaches 0.005.
 
