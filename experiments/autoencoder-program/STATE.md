@@ -3,7 +3,7 @@
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
 - **status:** RUNNING
-- **lock:** free
+- **lock:** held by coordinator session since 2026-12-10T14:07Z (recording H0001)
 - **host:** Intel i7-8700B Mac, 64 GB RAM, `QuantumGravPy/.venv-intel` (read `QuantumGravPy/use_on_this_machine.md` before any run). `analysis/` is absent here; H0001 uses `H0001/attempt-02/historical-shim/` (B0000-digest-equal copies). Records up to E0071 ran on arm64. [Batch 15 amendment 1](proposals/batch-15.md) registers the host change; **amendment 2 (2026-12-10, user): 72-hour cap, run-stage deadline 258,600 s.**
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54 (`c19c9542…`), seed 17 look 2877 cutoff 0.57 (`c5a3bb10…`), F1 0.9528416. Manifest `019d7015…`. H0001's S arm (finished, unsealed until the pipeline seals): 7 of 16 host grids bitwise equal, 9 differ in 1–3 cells away from the locked cutoffs; every locked-cutoff F1 is identical, and E0070/E0071 − E0066 reproduce exactly. So by amendment 1 the control from E0072 on is E0066's H0001 host grids (`H0001/attempt-02/sarm/E0066_ema_{7,17}_host_grid.npy`); its locked values are unchanged.
 - **count:** 5 of 15 (E0067–E0071). H0001 is outside the count.
