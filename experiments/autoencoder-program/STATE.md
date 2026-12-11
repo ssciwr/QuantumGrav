@@ -2,15 +2,16 @@
 
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
-- **status:** RUNNING
-- **lock:** held by scheduled coordinator session since 2026-12-11T05:08Z
+- **status:** WAITING_FOR_USER
+- **lock:** free
 - **host:** Intel i7-8700B Mac, 64 GB RAM, `QuantumGravPy/.venv-intel` (read `QuantumGravPy/use_on_this_machine.md` before any run). `analysis/` is absent here; runners use `H0001/attempt-02/historical-shim/`. Records up to E0071 ran on arm64. [Batch 15](proposals/batch-15.md) amendment 1 (host change) and amendment 2 (72-hour cap, run-stage deadline 258,600 s) apply.
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54, seed 17 look 2877 cutoff 0.57, F1 0.9528416. The control is scored on H0001's host grids (`H0001/attempt-02/sarm/E0066_{ema,raw}_{7,17}_host_grid.npy`; EMA `8c97a26e…`, `1db6966d…`).
 - **count:** 6 of 15 (E0067–E0072). H0001 is recorded outside the count.
 - **batch:** 15. E0071, E0072 recorded; E0073 is its third record. The batch-15 review follows E0075 and also covers H0001 and the amendments.
 - **Q15 so far:** {cool-down} (E0072 − T +0.001116, both seeds positive). E0071 − E0070 was positive on both seeds, so E0075 takes the "otherwise" branch of item 5.
-- **in_flight:** E0073, dispatched 2026-12-10T23:13Z (worker: Sonnet, low effort, background). Plan SHA-256 `d3adaddd…`, launch commit `822248d`. Status file: `E0073/attempt-01/pipeline-status.json` (apply §1). The fits should take about 21–26 h after launch.
-- **next_action:** record E0073 once sealed (§3). `tools/recompute_primary.py` scores the control from the arm64 archive, so recompute the primary independently from the sealed grids against H0001's E0066 host grids at 0.61 / 0.59 with `default_rng(20261202)` (E0072's coordinator check is the model). Check the selection over the 4,321 spliced looks (E0070's curve for looks 0–2,880). Matched reference E0071 (host grids `H0001/attempt-02/sarm/E0071_ema_{7,17}_host_grid.npy`, cutoffs 0.61 / 0.61); report E0073 − E0071 next to H0001's host noise (−0.000212). Then register E0074 per §2 (the 6,144-graph lineage, E0068's end state, matched reference E0071).
+- **in_flight:** none. E0073 (dispatched 2026-12-10T23:13Z, plan `d3adaddd…`, launch commit `822248d`) is dead: at 2026-12-11T05:07Z `pipeline-status.json` still read `stage: "worker"` with no `pid` (more than 3 h after dispatch), no pipeline or fit process was running, and the archive has no `worker-report.md`, `pipeline.log` or manifest. Last archive write 2026-12-10T23:34Z: `smoke-preflight.log` reads "preflight passed True"; `smoke-test/preflight/` holds `preflight.json`, `rate_checks.json`, `dual_checks.json`, `closure_input_gate.json` and seed folders 7 and 17. Two launch-source digest sets exist (`a3d6be5c0008`, `c817b150d533`). Worker sources (incl. `pipeline.py`) are untracked under `experiments/E0073/`. The worker apparently ended after preflight without launching.
+- **question for the user (blocking):** E0073's pipeline died before sealing (the worker passed preflight but never launched the detached pipeline); how to proceed? Options: relaunch `attempt-01` from the existing preflight, start a fresh `attempt-02` worker, or skip E0073. No relaunch without the user.
+- **next_action:** after the user answers, act on it; then record E0073 once sealed (§3): recompute the primary independently from the sealed grids against H0001's E0066 host grids at 0.61 / 0.59 with `default_rng(20261202)`, check the selection over the 4,321 spliced looks, report E0073 − E0071 (host grids `H0001/attempt-02/sarm/E0071_ema_{7,17}_host_grid.npy`, cutoffs 0.61 / 0.61) next to H0001's host noise (−0.000212); then register E0074 per §2 (6,144-graph lineage, E0068's end state, matched reference E0071).
 - **open items for the user (not blocking):**
   - the 0.005 margin (the review recommends keeping it);
   - the optional C0002 comparators: E0058 EMA and the best sub-margin state, now E0071 EMA 0.9607507; E0055 is optional; C0002 is to be checked against train-extra-03 as well;
