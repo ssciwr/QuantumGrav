@@ -1,0 +1,180 @@
+"""E0073 detached pipeline: fit (seed 7 | seed 17, parallel children) -> select and score (seed 7 | seed 17, parallel children) -> analyse -> worker-report.md -> seal -> read back.
+Usage: pipeline.py [--smoke] (smoke: same stages in OUT/smoke-test, non-evidential). Derived from E0072's pipeline.py (0977a9d0...).
+Status: BASE/pipeline-status.json (stage, pid, heartbeat_utc, step, peak RSS) refreshed every 60 s and at every stage change (the plan requires at least every 10 minutes).
+Memory safeguard: total RSS of this process and all descendants polled every 15 s (the plan requires at least every 30 s); peak recorded; above 56 GiB the children are terminated
+and the attempt is sealed as failed_sealed with last_error 'memory cap'. Run-stage deadline 258,600 s from pipeline start: children terminated, failed_sealed with last_error 'deadline'.
+Any failed gate, exception or non-finite value: failure-record.json + worker-report.md, seal what exists (--failed), stage failed_sealed. Never retries.
+The preflight ran before launch (preflight/preflight.json must say passed)."""
+import argparse, json, os, pathlib, signal, subprocess, sys, threading, time, traceback
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import e0073_base as B
+import psutil
+
+HERE = B.HERE; PY = str(B.PY); CAP = 56 * 1024 ** 3; POLL = 15; HEARTBEAT = 60
+DEADLINE = 258600   # run-stage deadline, seconds from pipeline start (72 h cap minus 10 min; batch 15 amendment 2)
+THREADS = os.environ.get('E0073_THREADS', '1')
+ENV = dict(os.environ, E0073_THREADS=THREADS, OMP_NUM_THREADS=THREADS, MKL_NUM_THREADS=THREADS, OPENBLAS_NUM_THREADS='1', NUMEXPR_NUM_THREADS='1', PYTHONDONTWRITEBYTECODE='1', PYTHONUNBUFFERED='1')
+
+
+class Gate(Exception): pass
+
+
+class Status:
+    def __init__(self, base):
+        self.path = base / 'pipeline-status.json'; self.lock = threading.Lock(); self.stop = False
+        try: self.d = json.loads(self.path.read_text())
+        except Exception: self.d = {}
+        self.d.setdefault('started_utc', B.utc())
+    def update(self, **kw):
+        with self.lock:
+            self.d.update(kw); self.d['heartbeat_utc'] = B.utc(); tmp = self.path.with_name('.pipeline-status.tmp')
+            tmp.write_text(json.dumps(self.d, indent=2, sort_keys=True) + '\n'); os.replace(tmp, self.path)
+
+
+def total_rss():
+    me = psutil.Process(); tot = 0
+    for p in [me] + me.children(recursive=True):
+        try: tot += p.memory_info().rss
+        except psutil.Error: pass
+    return tot
+
+
+def main():
+    ap = argparse.ArgumentParser(); ap.add_argument('--smoke', action='store_true'); a = ap.parse_args(); SM = a.smoke
+    BASE = B.OUT / 'smoke-test' if SM else B.OUT; flag = ['--smoke'] if SM else []; logs = BASE / 'logs'; logs.mkdir(parents=True, exist_ok=True)
+    st = Status(BASE); st.update(stage='pipeline', pid=os.getpid(), pipeline_started_utc=B.utc(), step='start', last_error=None, smoke_non_evidential=SM, peak_total_rss_gib=0.0, deadline_seconds=DEADLINE)
+    timeline = []; failure = {}; children = []; mem = {'peak': 0, 'cap_hit': False, 'deadline_hit': False}; T0 = time.time()
+    def kill_children():
+        for c in children:
+            try: os.killpg(c.pid, signal.SIGTERM)
+            except Exception: pass
+    def watcher():
+        last_beat = 0
+        while not st.stop:
+            try:
+                r = total_rss()
+                if r > mem['peak']: mem['peak'] = r
+                if r > CAP and not mem['cap_hit']: mem['cap_hit'] = True; kill_children()
+                if time.time() - T0 > DEADLINE and not mem['deadline_hit']: mem['deadline_hit'] = True; kill_children()
+                if time.time() - last_beat >= HEARTBEAT: st.update(peak_total_rss_gib=mem['peak'] / 1024 ** 3, current_total_rss_gib=r / 1024 ** 3, elapsed_seconds=time.time() - T0); last_beat = time.time()
+            except Exception: pass
+            time.sleep(POLL)
+    threading.Thread(target=watcher, daemon=True).start()
+    def step(name): st.update(step=name); print(B.utc(), 'STEP', name, flush=True); return {'step': name, 'start_utc': B.utc(), 't0': time.time()}
+    def done(rec, rc): rec['end_utc'] = B.utc(); rec['seconds'] = time.time() - rec.pop('t0'); rec['exit_code'] = rc; timeline.append(rec)
+    def spawn(args, log):
+        p = subprocess.Popen([PY, '-B', str(HERE / 'e0073.py'), *args, *flag], cwd=B.REPO, env=ENV, stdout=open(logs / log, 'wb'), stderr=subprocess.STDOUT, start_new_session=True)
+        children.append(p); return p
+    def check_limits():
+        if mem['cap_hit']: raise Gate('memory cap')
+        if mem['deadline_hit']: raise Gate('deadline')
+    def run_group(name, specs):
+        r = step(name); procs = {k: spawn(args, k + '.log') for k, args in specs.items()}; st.update(child_pids={k: p.pid for k, p in procs.items()})
+        while any(p.poll() is None for p in procs.values()): time.sleep(5)
+        rcs = {k: p.returncode for k, p in procs.items()}; done(r, rcs); check_limits()
+        if any(rcs.values()): raise Gate(f'child stage failed in {name}: {rcs} (see logs/)')
+    try:
+        pre = json.loads((BASE / 'preflight/preflight.json').read_text())
+        if not (pre['passed'] or (SM and all(pre[str(s)][k] is True for s in (7, 17) for k in ('stream_gate', 'loaded_state_gate', 'rate_ratio_gate', 'optimizer_gate')))): raise Gate('preflight not passed')
+        run_group('fit', {'fit-7': ['--stage', 'fit', '--seed', '7'], 'fit-17': ['--stage', 'fit', '--seed', '17']})
+        run_group('select_and_score', {'score-7': ['--stage', 'score', '--seed', '7'], 'score-17': ['--stage', 'score', '--seed', '17']})
+        run_group('analyse', {'analyse': ['--stage', 'analyse']})
+        json.loads((BASE / 'summary.json').read_text(), parse_constant=lambda c: (_ for _ in ()).throw(ValueError('non-finite ' + c)))
+    except BaseException as e:
+        err = e.args[0] if isinstance(e, Gate) and e.args and e.args[0] in ('memory cap', 'deadline') else repr(e)
+        failure = {'error': err, 'traceback': traceback.format_exc(), 'failed_utc': B.utc(), 'failed_step': st.d.get('step'), 'smoke_non_evidential': SM}
+        (BASE / 'failure-record.json').write_text(json.dumps(failure, indent=2) + '\n'); print('FAILURE', failure['error'], flush=True)
+        kill_children()
+    r = step('report')
+    try: write_report(BASE, SM, timeline, failure, mem['peak'])
+    except BaseException:
+        (BASE / 'worker-report.md').write_text('# E0073 worker report (generation failed)\n\n```\n' + traceback.format_exc() + '\n```\n' + json.dumps(failure, indent=2) + '\n')
+    done(r, 0)
+    r = step('seal'); so = BASE.parent / ('seal-stdout-smoke.txt' if SM else 'E0073-attempt-02-seal-stdout.txt'); vo = BASE.parent / ('verify-stdout-smoke.txt' if SM else 'E0073-attempt-02-verify-stdout.txt')
+    rc = subprocess.run([PY, '-B', str(HERE / 'seal.py'), str(BASE)] + (['--failed'] if failure else []), cwd=B.REPO, env=ENV, stdout=open(so, 'wb'), stderr=subprocess.STDOUT).returncode; done(r, rc)
+    ok = False
+    if rc == 0:
+        r = step('read_back'); rc2 = subprocess.run([PY, '-B', str(HERE / 'verify_seal.py'), str(BASE)], cwd=B.REPO, stdout=open(vo, 'wb'), stderr=subprocess.STDOUT).returncode; done(r, rc2); ok = rc2 == 0
+    if failure: st.update(stage='failed_sealed' if ok else 'failed_unsealed', step='finished', last_error=failure['error'], peak_total_rss_gib=mem['peak'] / 1024 ** 3)
+    elif ok: st.update(stage='sealed', step='finished', last_error=None, peak_total_rss_gib=mem['peak'] / 1024 ** 3)
+    else: st.update(stage='failed_unsealed', step='finished', last_error='seal or read-back failed', peak_total_rss_gib=mem['peak'] / 1024 ** 3)
+    st.stop = True; print(B.utc(), 'DONE', st.d['stage'], flush=True); return 0 if ok and not failure else 1
+
+
+def jd(x, n=6000):
+    t = json.dumps(x, indent=1, sort_keys=True, default=str); return t if len(t) <= n else t[:n] + '\n... [truncated; full object in the named file]'
+
+
+def jl(p):
+    try: return json.loads(pathlib.Path(p).read_text())
+    except Exception as e: return {'unreadable': repr(e)}
+
+
+def write_report(BASE, SM, timeline, failure, peak):
+    L = []; add = L.append
+    notes = B.OUT / ('worker-prelaunch-notes-smoke.md' if SM else 'worker-prelaunch-notes.md')
+    if notes.exists(): add(notes.read_text().rstrip() + '\n\n---\n')
+    add(f'# E0073 attempt-02 worker report{" (SMOKE TEST, non-evidential)" if SM else ""}\n')
+    add(f'Generated by pipeline.py at {B.utc()}. Verdict: **{"FAILED" if failure else "completed"}**.\n')
+    add('## First unresolved failure\n'); add(('```\n' + failure.get('error', '') + '\nstep: ' + str(failure.get('failed_step')) + '\n```\n') if failure else 'None.\n')
+    add('## Commands and sources\n')
+    add(f'- plan SHA-256 `{B.PLAN_SHA}`; launch commit `{B.LAUNCH_COMMIT}`; python `{B.PY}`; archive `{B.OUT}`')
+    add('- stages: `pipeline.py` runs `e0073.py --stage fit --seed 7|17` (parallel), `--stage score --seed 7|17` (parallel), `--stage analyse`, then `seal.py` and `verify_seal.py`; threads per process = ' + THREADS)
+    for f in B.SOURCES: add(f'- `{f}` `{B.sha(HERE / f)}`')
+    add(f'- `plan.md` `{B.sha(B.PLAN)}`')
+    add('\n## Stages and runtime\n')
+    for t in timeline: add(f"- {t['step']}: {t['start_utc']} -> {t['end_utc']}, {t['seconds']:.0f} s, exit {t['exit_code']}")
+    tot = sum(t['seconds'] for t in timeline); add(f'\nTotal pipeline seconds (sum of stages): {tot:.0f}. Peak total RSS (pipeline + children): {peak / 1024 ** 3:.2f} GiB (cap 56 GiB; preflight failure above 48 GiB). Deadline 258,600 s.\n')
+    for s in (7, 17):
+        f = BASE / str(s) / 'fit/timing.json'
+        if f.exists(): add(f'Fit timing seed {s}: `' + json.dumps(jl(f)) + '` (bytes of run artifacts are in the sealed manifest)')
+    add('\n## Provenance and digests\n')
+    pv = B.OUT / 'provenance.json'
+    if pv.exists(): add('```\n' + jd({k: v for k, v in jl(pv).items() if k in ('git', 'plan_sha256', 'sources', 'storage', 'manifest_digest_check', 'manifest_digest_check_rows', 'passed', 'source_scan_review')}, 6000) + '\n```\n')
+    mc = B.OUT / 'manifest-digest-check.json'
+    if mc.exists():
+        d = jl(mc); add('Consumed manifests (name: digest, file equals constant, recorded digest):')
+        for r in d.get('rows', []): add(f"- {r['name']} {r['record']} `{r['constant'][:16]}...` equal={r['file_digest_equals_constant']} recorded={r['has_recorded_digest']}")
+    add('\n## Gates\n')
+    pf = BASE / 'preflight/preflight.json'
+    if pf.exists(): add('### Preflight\n```\n' + jd(jl(pf), 7000) + '\n```\n')
+    for s in (7, 17):
+        for g in ('stream_gate', 'loaded_state_gate', 'optimizer_gate', 'rate_ratio_gate', 'resume_gate', 'full_pool_gate', 'control_replay', 'truncation_grids_replay'):
+            f = BASE / 'preflight' / str(s) / f'{g}.json'
+            if f.exists():
+                d = jl(f); fails = [k for k, v in d.items() if v is False]; add(f"- seed {s} {g}: passed={d.get('passed')} failing keys={fails}")
+        f = BASE / str(s) / 'fit/identity_checks.json'
+        if f.exists(): d = jl(f); add(f"- seed {s} fit identity checks: all_passed={d.get('all_passed')} failing keys={[k for k, v in d.items() if v is False]}")
+        for g in ('truncation_arm', 'truncation_grids_replay', 'control_replay'):
+            f = BASE / str(s) / f'{g}.json'
+            if f.exists(): d = jl(f); add(f"- seed {s} {g} (score stage): passed={d.get('passed')} failing keys={[k for k, v in d.items() if v is False]}")
+    sp = BASE / 'summary.json'; summ = jl(sp) if sp.exists() else {}
+    if summ:
+        add('\n## Selection table\n'); add('| seed | arm | look | cutoff | F1 |'); add('|---|---|---|---|---|')
+        for s, rows in summ.get('selection_table', {}).items():
+            for arm, v in rows.items(): add(f"| {s} | {arm} | {v.get('look')} | {v.get('cutoff')} | {v.get('f1')} |")
+        add('\nDeclared rule (selection over all 4,321 looks):\n```\n' + jd(summ.get('declared_rule'), 3000) + '\n```\n')
+        add('## Primary, secondaries and counting\n```\n' + jd({k: summ.get(k) for k in ('primary_ema_minus_E0066_ema', 'secondary_raw_minus_E0066_raw_registered', 'secondary_ema_minus_own_raw', 'secondary_raw_matched_minus_shuffled', 'qualifies', 'counting', 'all_gates_passed', 'control_mean_ema_f1')}, 9000) + '\n```\n')
+        add('## Descriptive contrasts (graph-paired, default_rng(20261202), 10,000 resamples)\n```\n' + jd({k: {kk: vv for kk, vv in v.items() if kk in ('mean', 'ci95', 'se', 'called', 'by_seed', 'both_seeds_positive')} if isinstance(v, dict) else v for k, v in summ.get('descriptive_contrasts', {}).items()}, 9000) + '\n```\n')
+        add('Matched reference E0071 (Q15 rule):\n```\n' + jd(summ.get('q15_entry_rate_0.0005'), 1500) + '\n```\n')
+        add('## End-of-budget dynamics\n```\n' + jd(summ.get('end_of_budget_dynamics'), 9000) + '\n```\n')
+        add('## NLL against E0071 (per-look arrays are in summary.json; rate effect mixed with cross-host drift)\n```\n' + jd({s: {k: v for k, v in d.items() if not k.endswith('by_look')} for s, d in summ.get('nll_against_E0071_per_look', {}).items()}, 3000) + '\n```\n')
+        add('## Training-subset NLL at the selected looks\n```\n' + jd(summ.get('training_subset_nll_at_selected_looks'), 6000) + '\n```\n')
+        add('## Pooled error taxonomy counts (seeds 7 and 17)\n```\n' + jd((summ.get('diagnostics_pooled') or {}).get('pooled_taxonomy_counts_over_seeds_7_17'), 9000) + '\n```\n')
+        add('## Diagnostics, end states, threshold diagnostics, fragility\n```\n' + jd({k: summ.get(k) for k in ('diagnostics_pooled', 'end_state_relative_l2_vs_E0071', 'threshold_diagnostics', 'fragility')}, 14000) + '\n```\n')
+        for s in (7, 17):
+            ab = (summ.get('seeds', {}).get(str(s), {}) or {}).get('ablation_details')
+            if ab: add(f'Ablations seed {s} (descriptive, co-adaptation):\n```\n' + jd({k: {kk: vv for kk, vv in v.items() if kk in ('ablated_minus_with_mean', 'graphs_ablated_better', 'graphs_ablated_worse', 'cutoff', 'look')} for k, v in ab.items()}, 3000) + '\n```\n')
+    add('## Deviations\n')
+    rl = B.OUT / 'repair-log.json'
+    if rl.exists(): add('`repair-log.json`:\n```\n' + rl.read_text() + '```')
+    add('- Built on E0072\'s committed sources (digests equal the plan); the runner is E0072\'s with the schedule hook replaced by a single constant-rate switch (build_runner.py). Cross-host float equalities are descriptive, never gates.')
+    add('- analysis/ is absent on this host; H0001\'s historical-shim/ (read-only, digests asserted) supplies the five historical modules.')
+    add('- HEAD is a coordinator commit after the launch commit; the launch commit is recorded as base_commit and launch_commit (see provenance.json git block).')
+    add('- Optimizer gate reduced to the properties that apply to a resumed trained state. The inherited full-pool gate runs at constant rate 0.001 (its own check); the rate-ratio and resume gates exercise 0.0005.')
+    add('- The stream gate regenerates all 720 passes in the preflight (the plan requires the first pass); the fit checks all 720 again.')
+    add('- pipeline-status.json and pipeline.log are excluded from the seal (they change after sealing).')
+    (BASE / 'worker-report.md').write_text('\n'.join(L) + '\n')
+
+
+if __name__ == '__main__': sys.exit(main())
