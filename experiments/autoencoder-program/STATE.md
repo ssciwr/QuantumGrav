@@ -3,7 +3,7 @@
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
 - **status:** RUNNING
-- **lock:** free
+- **lock:** held by coordinator session since 2026-12-12T11:07Z
 - **host:** Intel i7-8700B Mac, 64 GB RAM, `QuantumGravPy/.venv-intel` (read `QuantumGravPy/use_on_this_machine.md` before any run). `analysis/` is absent here; runners use `H0001/attempt-02/historical-shim/`. Records up to E0071 ran on arm64. [Batch 15](proposals/batch-15.md) amendment 1 (host change) and amendment 2 (72-hour cap, run-stage deadline 258,600 s) apply.
 - **incumbent:** E0066 EMA, development F1 0.9565918. Seed 7 look 2817 cutoff 0.61 (`a14b38b6…`), seed 17 look 2837 cutoff 0.59 (`d49f7eaa…`). Raw secondary: E0066 raw, seed 7 look 2697 cutoff 0.54, seed 17 look 2877 cutoff 0.57, F1 0.9528416. The control is scored on H0001's host grids (`H0001/attempt-02/sarm/E0066_{ema,raw}_{7,17}_host_grid.npy`; EMA `8c97a26e…`, `1db6966d…`).
 - **count:** 6 of 15 (E0067–E0072). H0001 is recorded outside the count.
