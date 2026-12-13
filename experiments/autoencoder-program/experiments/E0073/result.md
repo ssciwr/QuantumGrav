@@ -50,17 +50,17 @@ Graph-paired, the primary favours the candidate on 46 of 64 graphs (per seed 46 
 | E0071 − E0070 (recomputed on host grids) | +0.001537 | [−0.000028, 0.003067] | +0.001770 / +0.001304 | unresolved |
 | H0001 T − E0070 (host noise, quoted) | −0.000212 | [−0.000524, 0.000019] | | unresolved |
 
-E0073 − E0071 (+0.0013) is about six times H0001's host-noise estimate on a 69,120-update tail, but that estimate covers a quarter of this segment's length, so drift over 276,480 updates may be larger.
+H0001's host-noise estimate (−0.0002, SE 0.00014) covers a 69,120-update constant-rate tail, a quarter of this segment; drift over 276,480 updates is unmeasured, so E0073 − E0071 (+0.0013, SE 0.00077) does not separate the rate effect from host drift.
 
 **Fragility.** The primary is 0.42 SE above the margin, inside the registered 1-SE window, so the block applies.
-- Removing the 1, 2, 3 or 5 most favourable graphs leaves +0.005102, +0.004802, +0.004504 and +0.004059; removing the least favourable raises it to +0.005708 … +0.006682. Jackknife leave-one-out means span 0.005102–0.005708.
+- Removing the 1, 2, 3 or 5 most favourable graphs leaves +0.005102, +0.004802, +0.004504 and +0.004059 (below the margin from k = 2; the per-graph median delta is +0.004758); removing the least favourable raises it to +0.005708 … +0.006682. Jackknife leave-one-out means span 0.005102–0.005708.
 - The median-unbiased estimate conditional on clearing the margin is **+0.003979** (normal approximation with the bootstrap SE).
 - Per seed: seed 7 +0.005874 [0.002963, 0.008568] (46 / 16 / 2), seed 17 +0.005005 [0.001769, 0.008212] (40 / 21 / 3).
-- The control-locked threshold conventions give +0.0049 (split-half) and +0.0046 (leave-one-out), below the margin; the re-calibrated ones give +0.0064 and +0.0059. All are descriptive.
+- The control-locked threshold conventions give +0.0049 (split-half) and +0.0046 (leave-one-out), below the margin; the re-calibrated ones, which cross-fit both arms symmetrically, give +0.0064 and +0.0059. All are descriptive.
 
 ## Reading
 
-- **Halving the rate for the continuation helped, at the top of the planned range.** The plan expected −0.001 to +0.002 over E0071 (+0.003 to +0.006 over E0066). E0073 − E0071 is +0.0013 (+0.0009 at E0071's cutoffs), both seeds positive but unresolved and confounded with host drift; against E0066 the gain, +0.0054, sits near the top of the planned band. The plan's qualifying chance was 0.15–0.25.
+- **The continuation at half the rate gained over E0070 (+0.0028, resolved); its edge over E0071 is unresolved and confounded with host drift.** The plan expected −0.001 to +0.002 over E0071 (+0.003 to +0.006 over E0066). E0073 − E0071 is +0.0013 (+0.0009 at E0071's cutoffs), both seeds positive but unresolved and confounded with host drift; against E0066 the gain, +0.0054, sits near the top of the planned band. The plan's qualifying chance was 0.15–0.25.
 - **NLL.** The lower rate lowered both EMA and raw development NLL against E0071 over looks 2,881–4,320: EMA by 0.58 and 0.25 nats on average (seed 7 / 17), raw by 1.79 and 1.49. Minima: EMA 26.22 and 25.95 (E0071 26.72 and 25.80), raw 26.95 and 26.84 (E0071 28.07 and 27.27). Seed 17's EMA minimum is 0.14 nats above E0071's, yet its F1 is higher. These differences mix the rate effect with cross-host drift.
 - **Training subset.** At the selected looks, NLL on pool rows 0–63 was 24.13 and 24.78 (E0071 24.85 and 25.22) and on train-extra-03 rows 6,144–6,207 21.42 and 21.76 (E0071 22.25 and 22.89). E0073 and E0071 have equal exposure per look (same stream), but their selected looks differ (4,312 / 4,288 against 3,883 / 4,243), so exposure at the selected states is not equal; no over-fitting statement is made.
 - **End-of-budget dynamics.** Over looks 4,080–4,320 the EMA-NLL slopes were −0.33 and −0.31 nats per 100,000 updates (E0071 −0.26 and −0.43), and the raw slopes −0.53 and −0.63 (E0071 −0.26 and −0.88). The minima lie 8 and 32 looks before the end (E0071 437 and 77). Fixed-cutoff EMA F1 slopes per 10,000 updates were +0.00003 (0.52 / 0.58) and +0.00007 (0.54 / 0.64) for seed 7 and +0.00002 and +0.00005 for seed 17 (E0071 +0.00009, +0.00012 and +0.00001, +0.00009): F1 is flat at the end while NLL still falls slowly.
@@ -69,7 +69,7 @@ E0073 − E0071 (+0.0013) is about six times H0001's host-noise estimate on a 69
 - **Gradients.** Pre-clip gradient norms peaked at 2,735 and 2,883; none exceeded 10⁴. The clip at 1,000 acted on 4,068 and 8,742 of 276,480 updates (1.5% and 3.2%). All values were finite.
 - **Errors.** Pooled over seeds, E0073 EMA made 620 false proposals against E0066's 761 and missed 1,114 cover links against 1,222 (429 missed because blocked, against 492). The free versus true-prefix gap was 0.005208 against E0066's 0.005864; the paired difference, −0.000656 [−0.001530, 0.000232], is unresolved, and at E0066's cutoffs it is −0.000341 [−0.001191, 0.000537].
 - **Co-adaptation.** Zeroing `branch_out`, `branch2_out`, `second_glob` or `second_glob2` at the selected states lowered F1 on all 64 graphs for both seeds (by 0.18 to 0.78). These measure co-adaptation, not attribution.
-- **Q15 and E0075.** The plan's Q15 condition for rate 0.0005 holds (E0073 − E0071 positive with both seeds positive), but batch 15's item 5 defines Q15 as the factors that were *not* promoted. Rate 0.0005 was promoted, so under item 5's "otherwise" branch the base B for E0075 becomes the new incumbent E0073, and Q15 is {cool-down} unless E0074 adds the 6,144 lineage. The batch-15 review should confirm this reading.
+- **Q15 and E0075.** The plan's Q15 condition for rate 0.0005 holds (E0073 − E0071 positive with both seeds positive), but batch 15's item 5 defines Q15 as the factors that were *not* promoted. Rate 0.0005 was promoted, so under item 5's "otherwise" branch the base B for E0075 becomes the new incumbent E0073, and Q15 is {cool-down} unless E0074 adds the 6,144 lineage. The batch-15 review confirmed this reading; under the alternative reading (rate 0.0005 as a Q15 segment factor) item 5 prescribes the same run.
 - **Next.** E0074, the 6,144-graph lineage continued from E0068's end state at 0.001, runs as registered; under the common-basis rule its promotion is now judged against E0073 EMA, with E0073 raw as the raw secondary, and E0071 stays its matched reference.
 
 ## Checks
@@ -86,7 +86,7 @@ All gates passed for both seeds; `all_gates_passed` and `all_checks_passed` are 
 
 ## Run and deviations
 
-The [plan](plan.md) was registered at commit `822248d` and re-launched as attempt-02 at commit `53d129d` (SHA-256 `d3adaddda9ca21d175a6e3d31e56a1c62ea839c8bf2054a5db7bc110ffa65a21`). Attempt-01's worker died after its preflight and before launching the pipeline; nothing was fitted. On 2026-12-11 the user chose a fresh worker under the same plan. A fresh Claude Sonnet worker at low effort copied attempt-01's untracked sources with path and label changes only (their digests are sealed in `attempt01-source-sha256.txt`), redid the storage, provenance, smoke and preflight gates, and launched the detached `pipeline.py`.
+The [plan](plan.md) was registered at commit `822248d` and re-launched as attempt-02 at commit `53d129d` (SHA-256 `d3adaddda9ca21d175a6e3d31e56a1c62ea839c8bf2054a5db7bc110ffa65a21`). Attempt-01's worker died after its smoke-test preflight and before the real preflight or any launch; nothing was fitted. On 2026-12-11 the user chose a fresh worker under the same plan. A fresh Claude Sonnet worker at low effort copied attempt-01's untracked sources with path and label changes only (their digests are sealed in `attempt01-source-sha256.txt`), redid the storage, provenance, smoke and preflight gates, and launched the detached `pipeline.py`.
 
 | Stage | Time |
 | --- | ---: |
