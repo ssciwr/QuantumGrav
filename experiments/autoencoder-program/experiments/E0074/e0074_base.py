@@ -1,0 +1,78 @@
+"""E0074 shared base (derived from E0073 attempt-02's e0073_base.py, a98729f8...). Loads E0074's runner (built by build_runner.py from E0073 attempt-02's runner 2cbc788f..., itself E0072's, H0001 attempt-02's and E0071's)
+as a module and supplies the paths and constants. Every E0074 stage (provenance, preflight, fit, score, analyse) imports this file."""
+import argparse, hashlib, importlib.util, json, os, shutil, sys, time, datetime
+from pathlib import Path
+from types import SimpleNamespace
+
+HERE = Path(__file__).resolve().parent                    # experiments/autoencoder-program/experiments/E0074
+PROG = HERE.parents[1]                                    # experiments/autoencoder-program
+REPO = HERE.parents[3]
+E71 = PROG / 'experiments/E0071'
+E73 = PROG / 'experiments/E0073/attempt-02'               # E0073's committed attempt-02 sources (the base of this record, read-only)
+H1 = PROG / 'experiments/H0001/attempt-02'                # H0001's committed sources (read-only base)
+ARCHIVE = Path('/Volumes/Causal Set Silo/causal_sets/analysis/autoencoder/program')
+OUT = ARCHIVE / 'E0074/attempt-01'
+H1OUT = ARCHIVE / 'H0001/attempt-02'                      # sealed H0001 record (read-only inputs: host grids and the historical shim)
+SHIM = H1OUT / 'historical-shim'                          # analysis/ is absent on this host; H0001's shim holds the five historical modules (read-only)
+DATA = ARCHIVE / 'data/train-extra-01'; DATA2 = ARCHIVE / 'data/train-extra-02'; DATA3 = ARCHIVE / 'data/train-extra-03'
+PY = REPO / 'QuantumGravPy/.venv-intel/bin/python'
+PLAN = HERE / 'plan.md'
+PLAN_SHA = '26afa9b21586bc45b439fa83b7c6a7f3e998c54cf045d346426966c5607561a8'
+LAUNCH_COMMIT = '1a2f2ed11ac961a5e037f92aa505dacb2e92023e'
+E71_SRC = {'run_experiment.py': 'a500c7d9', 'pipeline.py': '7c35a69a', 'launch.py': '74764277', 'seal.py': 'd676221e',
+           'verify_seal.py': '082bdd11', 'analysis_extra.py': 'd63b80ae', 'build_runner.py': 'cce7d20b', 'check_digests.py': 'e180caed'}
+E73_SRC = {'e0073_base.py': 'a98729f8a0d7362e20842614ba4c64e6357469dfe35efb77f95b7b26374fc81d', 'build_runner.py': 'd7ce887461a5a0fdfd128f0f2cb33038e575423a9ce066de8869cc4102db0c9b', 'run_experiment.py': '2cbc788f2b87a4d6df5d65a4019d7e12d5cae203f1c2e5c1dcc454721ae5d3dc',
+           'e0073.py': '5394c543a982245416bfb0717e635ca811b5f2676e3b8b770193a1bccdf0194e', 'analysis_extra.py': '5ed5f1847a4f11746fbfc7530a5ae8a5b5eb04d113aa31c2d8a49eef59bd7d56', 'pipeline.py': '93d3776d2337aa9d6991636d15b4721cf9c07df7b60cda61cfc3fd0313bdcf80',
+           'seal.py': 'e354cfbdd83b7fc6f675851691d2c95db2c89cc99b9ffc87b69b085b69841c32', 'verify_seal.py': '83b48fee48367cd842f80dde02fefbc4210b1eccdec1e9acb9d6ab08be97f34a'}
+H1_SRC = {'h0001_base.py': '8bfbf122', 'build_runner.py': '50fc9d76', 'run_experiment.py': 'cb0c7210', 'h0001.py': 'de991a97', 'pipeline.py': 'abfc4ad2', 'seal.py': '8b5834e1', 'verify_seal.py': 'e2c01bcd'}
+SHIM_SHA = {'analysis/atom_tables/autoencoder/evaluate_decoding.py': 'c89c83463c856b0da936259e5ad24d09a65b6a69d747c0e0ed8d607b82885f1f',
+            'analysis/atom_tables/autoencoder/test_parent_scorer.py': '50b967974abb70c6b35072d1f565a62449386cc5172d173d789c8c8c497a08e4',
+            'analysis/atom_tables/autoencoder/train.py': 'ffa73e256c91bc68caa829e16e0f47399c276710e6c12f3b28c8078e1014655b',
+            'analysis/atom_tables/run.py': 'd296788b462468c96b2fc61f610eb39a39db98714282c88e3ad166bc5a21a152',
+            'analysis/birth_position_prefix/evaluate.py': 'b08b10efaf056b955c231271ab0e0ce28462856fd68277b423b2f394d62562ce'}
+SOURCES = ('e0074_base.py', 'build_runner.py', 'run_experiment.py', 'e0074.py', 'analysis_extra.py', 'pipeline.py', 'seal.py', 'verify_seal.py')
+
+
+def sha(p):
+    h = hashlib.sha256()
+    with Path(p).open('rb') as f:
+        for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
+    return h.hexdigest()
+
+
+def utc(): return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def check_inputs():
+    """Plan digest, E0073 attempt-02 source digests (full, from the plan), E0071 and H0001 source digests (prefixes), shim digests."""
+    assert sha(PLAN) == PLAN_SHA, 'plan digest'
+    for f, d in E73_SRC.items(): assert sha(E73 / f) == d, ('E0073 base source', f)
+    got = {f: sha(E71 / f) for f in E71_SRC}
+    for f, p in E71_SRC.items(): assert got[f].startswith(p), (f, got[f])
+    for f, p in H1_SRC.items(): assert sha(H1 / f).startswith(p), (f, sha(H1 / f))
+    for rel, d in SHIM_SHA.items(): assert sha(SHIM / rel) == d, rel
+    return got
+
+
+def load_runner(out, label):
+    """Import E0074's run_experiment.py. Its setup() asserts that out/launch-records/<label>/source-snapshots/run_experiment.py equals the executed runner, so the snapshot is written here first (copy, never moved)."""
+    snap = Path(out) / 'launch-records' / label / 'source-snapshots'; snap.mkdir(parents=True, exist_ok=True)
+    tgt = snap / 'run_experiment.py'
+    if not tgt.exists(): shutil.copyfile(HERE / 'run_experiment.py', tgt)
+    assert sha(tgt) == sha(HERE / 'run_experiment.py')
+    spec = importlib.util.spec_from_file_location('e0074_runner', HERE / 'run_experiment.py')
+    R = importlib.util.module_from_spec(spec); sys.modules['e0074_runner'] = R; spec.loader.exec_module(R)
+    return R
+
+
+def runner_args(out, label, pool_workers=4):
+    return SimpleNamespace(mode='e0074', seed=None, main_checkout=SHIM, archive_root=ARCHIVE, output=Path(out), data_dir=DATA,
+                           data_dir2=DATA2, data2_manifest_sha=sha(DATA2 / 'artifact-manifest.json'), data_dir3=DATA3,
+                           data3_manifest_sha=sha(DATA3 / 'artifact-manifest.json'), start_epoch=None, pool_workers=pool_workers,
+                           launch_label=label, pre_suffix='', fit_suffix_7='', fit_suffix_17='')
+
+
+def peak_rss_mib():
+    import resource
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return r / (1024 * 1024) if sys.platform == 'darwin' else r / 1024   # macOS reports bytes
