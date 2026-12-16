@@ -2,22 +2,20 @@
 
 Replaced in full at every hand-over. Procedure: [CYCLE.md](CYCLE.md).
 
-- **status:** RUNNING
-- **lock:** held by scheduled coordinator session since 2026-12-16T08:08Z
+- **status:** WAITING_FOR_USER
+- **lock:** free
 - **host:** Intel i7-8700B Mac, 64 GB RAM, `QuantumGravPy/.venv-intel` (read `QuantumGravPy/use_on_this_machine.md` before any run). `analysis/` is absent here; runners use `H0001/attempt-02/historical-shim/`. Records up to E0071 ran on arm64. Cap 72 hours, run-stage deadline 258,600 s (batch 15 amendment 2, still in force).
 - **incumbent:** E0073 EMA (promoted 2026-12-12), development F1 0.9620315. Seed 7 look 4312 cutoff 0.62 (`49ad3382…`), seed 17 look 4288 cutoff 0.60 (`1ff96745…`). Raw secondary: E0073 raw, seed 7 look 4208 cutoff 0.57 (`46101785…`), seed 17 look 4124 cutoff 0.54 (`871f9133…`), F1 0.9610461. Native host grids: `E0073/attempt-02/{7,17}/{ema,raw}/grid_f1_per_graph_99_thresholds.npy` (EMA `393a7b11…`, `95872d69…`; raw `21d979a0…`, `7cbe7a47…`).
-- **count:** 4 (E0074, E0075, E0076, E0077). H0001 is recorded outside the count.
-- **batch:** 16 ([proposals/batch-16.md](proposals/batch-16.md)); E0076 and E0077 recorded (E0077 `380c45c`), E0078 registered (`34ca614`). **B16 is E0076's lineage** (E0077 − E0076 −0.000524, both seeds negative), so E0079 takes the 24,576-pool arm. Batch 15 closed and reviewed ([reviews/batch-15.md](reviews/batch-15.md)).
-- **in_flight:** E0078, worker dispatched 2026-12-16T05:12Z (Sonnet, low effort). Plan `experiments/E0078/plan.md` SHA-256 `83cb918ac81440d7f35db0e44527f2fb53fa0f9e6dd4523413fc03923e7f7a73`, launch commit `34ca614c013fdb79e1e4cc4109209f4b774c039b`. Status file `E0078/attempt-01/pipeline-status.json` in the archive. Scoring only: expected to seal within about an hour of launch.
-- **next_action:** record E0078 once sealed (§3; control E0073 attempt-02 EMA, cutoffs 0.62 / 0.60; matched reference E0076 EMA, `--extra E0076:0.65,0.56`). Record whether E0078 − E0076 is positive on both seeds (Q16 input for E0080). Then register and dispatch E0079 (batch 16 item 4, the 24,576-pool arm: generate train-extra-04 and -05, generator seeds 111,905–124,192, under the user's 2026-12-03 rules with disjointness checks against pilot, development and train-extra-01–03; 276,480 updates at 0.0005 from E0073's end state on a fresh stream `manual_seed(20261216 + seed)`; matched reference E0076).
-- **open items for the user (not blocking):**
-  - early stop and C0002 now, or the rest of batch 16;
-  - C0002 comparators: recommended E0066 EMA and E0058 EMA; optional E0071 EMA and E0055 EMA;
-  - the 0.005 margin (the review recommends keeping it).
+- **count:** 5 (E0074–E0078). H0001 is recorded outside the count.
+- **batch:** 16 ([proposals/batch-16.md](proposals/batch-16.md)); E0076, E0077, E0078 recorded (E0078 `d33a9ec`). B16 is E0076's lineage. Q16 so far: rate 0.00025 out (E0077), tail average out (E0078: E0078 − E0076 −0.000119, seeds split). Only the 24,576 pool (E0079) can still enter Q16. Batch 15 reviewed ([reviews/batch-15.md](reviews/batch-15.md)).
+- **in_flight:** none.
+- **question for the user (blocking):** E0079 (batch 16 item 4, the 24,576-pool arm) needs train-extra-04 and -05 generated under the 2026-12-03 rule: "the `sparse_links_causets` worktree at `~/.codex/worktrees/sparse-links-causets/CausalSets.jl` (commit 67c21ae) and its own `SparseLinksCauset`". On this Intel host that worktree does not exist; the local clone `git_projects/Causal Sets/CausalSets.jl` is on `main` at `cec36a0`, lacks commit 67c21ae and `SparseLinksCauset`, and its codeberg origin lists no sparse branch. The coordinator registered nothing for E0079. Options: (a) provide the generator (restore that worktree or name a path holding commit 67c21ae), then E0079 runs as registered; (b) skip E0079 and run E0080 on E0076's lineage with Q16 empty; (c) stop batch 16 now and freeze C0002 with E0073 EMA (the batch-15 review's alternative). Recommendation: (c) or (b) — batch 16's three records gave +0.0006 to +0.0011 against a 0.005 margin, and E0079 also needs about a day plus data generation.
+- **next_action:** on the user's answer: (a) register E0079 per batch-16 item 4 (generator seeds 111,905–124,192, disjointness against pilot, development and train-extra-01–03; 276,480 updates at 0.0005 from E0073's end state on `manual_seed(20261216 + seed)`; matched reference E0076; base on E0076's plan, with E0039's `generate.jl` and data checks as the generation reference); (b) register E0080 per batch-16 item 5 with B = E0076's lineage and no Q16 factor; (c) close the partial batch, run the batch-16 review on E0076–E0078, freeze C0002.
+- **other open items for the user (not blocking):** C0002 comparators (recommended E0066 EMA and E0058 EMA; optional E0071 EMA and E0055 EMA); the 0.005 margin (the review recommends keeping it).
 - **notes:**
   - The scheduled task runs every 3 hours from 2026-12-10 (user).
-  - E0077: +0.000563 [−0.000776, 0.001878] against E0073 EMA, seeds +0.000745 / +0.000381, selections in own segment (EMA looks 5747 / 5711, cutoffs 0.51 / 0.55), valid non-improvement. Manifest `c07d6cf0…` (644 artifacts), reproduced exactly by the coordinator.
-  - Tooling (review finding 12): `tools/recompute_primary.py` hard-codes `attempt-01/` for the control and the curve key `validation_nll_by_epoch`. Patch a scratch copy for the control path `E0073/attempt-02/`. E0078 has no curve (scoring only): its candidate grid is `{s}/ema/…` or as the worker names it; check the sealed summary for the path and adapt the scratch copy.
-  - Manifests: E0071 `73c0af6e…`, H0001 `1bfb0d3a…`, E0072 `4efdd95e…`, E0073 `f40072db…`, E0074 `4f304047…`, E0075 `27fc53d1…`, E0076 `326747d5…`, E0077 `c07d6cf0…`.
+  - E0078: +0.000968 [−0.000178, 0.002100] against E0073 EMA, seeds +0.001506 / +0.000430, cutoffs 0.63 / 0.51; manifest `a71d1a17…` (111 artifacts), reproduced exactly by the coordinator (scratch copy of `tools/recompute_primary.py` with candidate path `{s}/tail_average/` and control `attempt-02/`).
+  - Tooling (review finding 12): `tools/recompute_primary.py` hard-codes `attempt-01/` for the control and the curve key `validation_nll_by_epoch`; patch a scratch copy as above.
+  - Manifests: E0071 `73c0af6e…`, H0001 `1bfb0d3a…`, E0072 `4efdd95e…`, E0073 `f40072db…`, E0074 `4f304047…`, E0075 `27fc53d1…`, E0076 `326747d5…`, E0077 `c07d6cf0…`, E0078 `a71d1a17…`; train-extra-03 data `0c1b6da9…` (generated by `experiments/E0039/generate.jl` on arm64).
   - E0073's attempt-01 untracked sources in `experiments/E0073/*.py` are kept unchanged and uncommitted.
   - The manifest plus `verify_seal.py` read-back decides sealed, not `stage` alone.
