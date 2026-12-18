@@ -1,17 +1,23 @@
 """C0002 frozen fresh confirmation runner (freeze.md, SHA-256 a9992b62..., freeze commit c271029).
 
 Modes (exactly one):
-  --preflight   no draw: every frozen digest, strict loads of the ten policy-seed pairs, the replay gate on the 64 development graphs
-                (per graph within 1e-6 of the archived references), the storage probe and the memory projection. Writes C0002/preflight-01/.
-  --smoke-draw  non-evidential full-path exercise on 8 graphs, base seed 300000 (seeds 300,001-300,008, outside every reserved range), into
-                C0002/smoke-01/ and data/c0002-smoke-01/. Never reuse these graphs.
-  --execute --go-ahead   the real run into C0002/attempt-01/ and data/confirmation-02/ (256 graphs). Resumes from the recorded seed; never redraws.
+  --preflight --preflight-label L   no draw: every frozen digest, strict loads of the ten policy-seed pairs, the replay gate on the 64 development graphs
+                (per graph within 1e-6 of the archived references), the storage probe and the memory projection. Writes C0002/L/ (refuses an existing L).
+  --smoke-draw --smoke-label M --smoke-seed B --preflight-label L   non-evidential full-path exercise on 8 graphs, base seed B (300,000-399,999, outside every
+                reserved range), into C0002/M/ and data/c0002-M/. Bound to the passing preflight L of this exact code. Never reuse these graphs.
+  --execute --go-ahead --preflight-label L   the real run into C0002/attempt-01/ and data/confirmation-02/ (256 graphs). Resumes from the recorded seed; never
+                redraws. Requires preflight L to have passed with the recorded run_confirmation.py and gen.sh SHA-256 equal to the files executed.
+  --dev-scratch DIR --dev-run [--dev-inject POINT[:raise|crash]]   development tests of this file only, in a scratch directory (refused with --execute):
+                the execute pipeline on 8 graphs with a seed drawn from 300,200-300,299. Preflight L is read (read-only) from the archive.
 No fitting, weight change, cutoff calibration or selection happens anywhere in this file. Policies score only at their locked cutoffs.
 """
 import argparse, csv, hashlib, importlib.util, json, os, platform, resource, secrets, shutil, struct, subprocess, sys, threading, time, traceback
+import psutil                                             # imported at start-up: a missing module must not silently kill the guard thread
 from pathlib import Path
 from types import SimpleNamespace
 
+if not __debug__:
+    sys.exit("refusing to run under python -O: the gates rely on assert statements")
 sys.dont_write_bytecode = True
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ[_k] = "1"
@@ -25,8 +31,10 @@ PILOT = REPO / "experiments/minkowski64-pilot"
 VOLUME = Path("/Volumes/Causal Set Silo")
 ROOT = VOLUME / "causal_sets/analysis/autoencoder/program"
 C2 = ROOT / "C0002"
+REAL_C2 = ROOT / "C0002"                                  # preflight records are always read from the archive, also under --dev-scratch (read-only)
 DATAROOT = ROOT / "data"
 DEV = False                                                # --dev-scratch (development testing of this file only; refused with --execute)
+INJECT = None                                              # --dev-inject (point, mode); only with --dev-scratch
 SHIM = ROOT / "H0001/attempt-02/historical-shim"         # analysis/ is absent on this host; H0001's shim holds the historical modules (read-only)
 FREEZE = HERE / "freeze.md"
 FREEZE_SHA = "a9992b626fd7265a52629b7e36e63205c663aeb6a1ff8b96a32bb1844eb73b09"
@@ -39,14 +47,16 @@ TOL = 1e-6
 SEEDS = (7, 17)
 CAP_GIB, PROJ_GIB = 56, 48
 CHUNK = 64
-CONTROL_MIN = 0.3                                          # matched minus shuffled "large and positive": recorded flag, not a stop
+CONTROL_MIN = 0.3                                          # shuffled-control threshold ("large and positive"); the coordinator ratified 0.3. A failed flag is an anomaly to report, never a stop or a rerun
 WALL_CAP_S, OUTPUT_CAP = 2 * 3600, 1 << 30
 GEN_SHA = "d7776277183d710a8424b2cf12f2a5ebb41456b70246cdb3f84064590a5e8db3"
 GEN_PATH = EXPS / "E0039/generate.jl"
 GEN_SH = HERE / "gen.sh"
 CS_COMMIT = "67c21ae2f462326e6a27aa8470f06c466da59cbe"
 CS_CLONE = Path("/Users/fabian/Desktop/Local Calculations/git_projects/Causal Sets/CausalSets.jl")
-JULIA = Path("/Users/fabian/.juliaup/bin/julia")
+JULIA = Path("/Users/fabian/.julia/juliaup/julia-1.13.2+0.x64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia")   # the pinned 1.13.2 binary gen.sh uses
+JULIA_VERSION = "julia version 1.13.2"
+SRC_KEYS = {str(p.relative_to(REPO)): p for p in (HERE / "run_confirmation.py", HERE / "gen.sh")}
 
 FROZEN = {"baseline/run.py": (PROG / "baseline/run.py", "441ad04bfb6b9162b64876d52d3039d38bdbc703e5493f478f63fb914b614e2a"),
           "E0019/run_experiment.py": (EXPS / "E0019/run_experiment.py", "3df74f63e079b17e3e0043c18b47e1c69c17d6c16ee974a676f61f6fdc061ab5"),
@@ -152,6 +162,55 @@ class Checks:
 
 
 # ------------------------------------------------------------------ memory guard (56 GiB in-run cap) and failure seal
+class Tee:
+    """Duplicates a stream into the launch's runner.log; close_file() stops the copy (the log is closed before it is sealed)."""
+    def __init__(self, stream, f):
+        self.stream, self.f = stream, f
+
+    def write(self, s):
+        self.stream.write(s)
+        if self.f:
+            self.f.write(s); self.f.flush()
+        return len(s)
+
+    def flush(self):
+        self.stream.flush()
+        if self.f:
+            self.f.flush()
+
+    def isatty(self):
+        return False
+
+
+def start_tee(path):
+    f = open(path, "x", buffering=1)
+    sys.stdout, sys.stderr = Tee(sys.__stdout__, f), Tee(sys.__stderr__, f)
+    return f
+
+
+def stop_tee(f):
+    sys.stdout, sys.stderr = sys.__stdout__, sys.__stderr__
+    if f is not None and not f.closed:
+        f.flush(); os.fsync(f.fileno()); f.close()
+
+
+def inject(point):
+    """Development fault injection (--dev-scratch only): crash simulates a kill (no seal), raise an ordinary failure."""
+    if INJECT and INJECT[0] == point:
+        log(f"DEV INJECT {point} ({INJECT[1]})")
+        if INJECT[1] == "crash":
+            os._exit(75)
+        raise Fail(f"injected failure at {point}")
+
+
+def fsync_dir(d):
+    fd = os.open(d, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 class Guard(threading.Thread):
     def __init__(self, att, on_fail, deadline_s=None):
         super().__init__(daemon=True)
@@ -160,7 +219,6 @@ class Guard(threading.Thread):
 
     @staticmethod
     def tree_rss():
-        import psutil
         p = psutil.Process(); total = 0
         for q in [p, *p.children(recursive=True)]:
             try:
@@ -180,7 +238,6 @@ class Guard(threading.Thread):
 
 
 def kill_children():
-    import psutil
     for q in psutil.Process().children(recursive=True):
         try:
             q.kill()
@@ -202,18 +259,32 @@ def seal_dir(att, meta, name="artifact-manifest.json"):
     return hashlib.sha256(b).hexdigest(), man["artifact_bytes"]
 
 
-def fail_and_seal(att, reason, meta):
-    """Terminate the run and seal the attempt directory as failed (nothing is deleted)."""
+def fail_and_seal(att, reason, meta, n, ck, tee_file=None):
+    """Terminate the run; record the launch's failure (with the gate log) and seal the attempt directory as failed-manifest-launch-<n>.json.
+    Never writes artifact-manifest.json, never deletes anything."""
     kill_children()
-    att = Path(att)
+    att = Path(att); ldir = att / "launch-records" / f"launch-{n}"
+    log(f"FAILED: {reason}")
+    stop_tee(tee_file)
     try:
-        if not (att / "FAILED.json").exists():
-            dump(att / "FAILED.json", {"reason": reason, "utc": utc()})
-        if not (att / "artifact-manifest.json").exists():
-            seal_dir(att, {**meta, "status": "failed", "failure": reason})
+        ldir.mkdir(parents=True, exist_ok=True)
+        if not (ldir / "FAILED.json").exists():
+            dump(ldir / "FAILED.json", {"reason": reason, "utc": utc(), "launch": n, "gate_log": ck.rows if ck else None})
+        name = f"failed-manifest-launch-{n}.json"
+        if not (att / name).exists():
+            seal_dir(att, {**meta, "status": "failed", "failure": reason, "launch": n}, name=name)
     except Exception:
         traceback.print_exc()
-    log(f"FAILED: {reason}")
+
+
+def preflight_fail(out, reason):
+    kill_children()
+    try:
+        if not (Path(out) / "FAILED.json").exists():
+            dump(Path(out) / "FAILED.json", {"reason": reason, "utc": utc()})
+    except Exception:
+        traceback.print_exc()
+    log(f"PREFLIGHT FAILED: {reason}")
 
 
 # ------------------------------------------------------------------ storage and git gates
@@ -284,7 +355,7 @@ def frozen_digest_checks(ck):
 
 def julia_checks(ck):
     out = subprocess.run([str(JULIA), "--version"], capture_output=True, text=True)
-    ck.need("julia runs", out.returncode == 0, out=out.stdout)
+    ck.need("pinned julia binary runs and is 1.13.2", out.returncode == 0 and out.stdout.strip() == JULIA_VERSION, out=out.stdout)
     ck.need("CausalSets.jl clone stays on main and holds the frozen commit", subprocess.run(["git", "-C", str(CS_CLONE), "branch", "--show-current"], capture_output=True, text=True).stdout.strip() == "main"
             and subprocess.run(["git", "-C", str(CS_CLONE), "cat-file", "-t", CS_COMMIT], capture_output=True, text=True).stdout.strip() == "commit")
     ck.need("gen.sh present", GEN_SH.exists())
@@ -396,8 +467,10 @@ def archived_dev(name, seed, items, np):
 # ------------------------------------------------------------------ preflight
 def preflight(label):
     out = C2 / label; t0 = time.time(); ck = Checks()
-    out.mkdir(parents=True, exist_ok=True)
-    guard = Guard(out, lambda r: (fail_and_seal(out, r, {"experiment_id": "C0002-preflight"}), os._exit(70)))
+    if out.exists():
+        sys.exit(f"refusing: preflight label folder {out} already exists (use a new --preflight-label; nothing is written)")
+    out.mkdir(parents=True)
+    guard = Guard(out, lambda r: (preflight_fail(out, r), os._exit(70)))
     guard.start()
     try:
         head = git_checks(ck, False)
@@ -440,6 +513,7 @@ def preflight(label):
                "git_status_porcelain": subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True).stdout,
                "versions": {"numpy": np.__version__, "torch": torch.__version__, "yaml": S.yaml.__version__}, "threads": torch.get_num_threads()}
         sources = {str(p.relative_to(REPO)): sha(p) for p in (HERE / "run_confirmation.py", GEN_SH, FREEZE, GEN_PATH)}
+        ck.need("source digests recorded for run_confirmation.py and gen.sh", all(k in sources for k in SRC_KEYS))
         res = {"all_passed": True, "checks": ck.rows, "replay": rep, "development_contrasts_informational": quoted, "memory": mem, "storage": store, "julia": jl, "environment": env,
                "source_sha256": sources, "seconds": time.time() - t0, "projected_scoring_seconds_256_graphs": 4 * sum(secs.values()), "non_evidential": True}
         dump(out / "dev_per_graph.json", rows)
@@ -607,12 +681,15 @@ def stage_score(cfg, S, ck, graphs, fp):
     att, count, seed0 = cfg["att"], cfg["count"], cfg["seed0"]
     if (att / "stages/score.done").exists():
         return
+    if (att / "stages/score.started").exists():
+        raise Fail("partial scoring from an earlier launch (stages/score.started without score.done): re-running inference needs the coordinator's approval; stopping and not re-scoring")
     (att / "scores").mkdir(exist_ok=True); torch = S.torch
     target = torch.zeros(count, ATOMS, ATOMS, dtype=torch.bool)
     for i, e in enumerate(graphs):
         for u, v in e:
             target[i, u, v] = True
     prep = S.prepare(target); ck.need("cohort target is the observed cover", bool(torch.equal(prep[-2], target)))
+    atomic(att / "stages/score.started", json.dumps({"utc": utc()}).encode()); inject("after-score-started")        # marker before the first inference
     gseeds = [seed0 + k + 1 for k in range(count)]; donor = torch.arange(count).roll(1)
     rows = []; summary = {}; packs = {}; secs = {}
     def add(arm, seed, cut, pg, valid):
@@ -670,7 +747,7 @@ def stage_analyse(cfg):
     if (att / "analysis/analysis.json").exists():
         return
     (att / "analysis").mkdir(exist_ok=True)
-    pre = jload(C2 / "preflight-01/preflight.json"); dev_seed = {(v["policy"], v["seed"]): v["reference_mean"] for v in pre["replay"].values()}
+    pre = jload(cfg["pre_path"]); dev_seed = {(v["policy"], v["seed"]): v["reference_mean"] for v in pre["replay"].values()}
     f1, mi, fl, ex, va, pl, tl = ({} for _ in range(7))
     for r in csv.DictReader(open(att / "scores/per_graph_rows.csv")):
         key = (r["arm"], int(r["seed"])); i = int(r["graph_index"]) - 1
@@ -730,8 +807,8 @@ def stage_report(cfg, meta):
 
 
 # ------------------------------------------------------------------ cohort pipeline shared by smoke and execute
-def snapshot(att, S_extra=()):
-    snap = att / "launch-records/launch-1/source-snapshots"; snap.mkdir(parents=True, exist_ok=True); files = {}
+def snapshot(att, n, S_extra=()):
+    snap = att / f"launch-records/launch-{n}/source-snapshots"; snap.mkdir(parents=True, exist_ok=True); files = {}
     for p in (HERE / "run_confirmation.py", GEN_SH, FREEZE, GEN_PATH, *S_extra):
         dst = snap / (p.parent.name + "__" + p.name)
         if not dst.exists():
@@ -740,36 +817,66 @@ def snapshot(att, S_extra=()):
     return files
 
 
+def bind_preflight(ck, label):
+    """B2: the run is bound to a passing preflight of exactly these run_confirmation.py and gen.sh."""
+    path = REAL_C2 / label / "preflight.json"
+    ck.need(f"preflight {label} exists", path.is_file(), path=str(path))
+    pre = jload(path)
+    ck.need(f"preflight {label} passed all gates", pre["all_passed"] is True)
+    for k, p in SRC_KEYS.items():
+        ck.need(f"preflight {label} recorded SHA-256 of {Path(k).name} equals the file being run", pre["source_sha256"].get(k) == sha(p), recorded=pre["source_sha256"].get(k), actual=sha(p))
+    return path, sha(path)
+
+
+def draw_guard_and_seed(cfg, ck, head):
+    """B3: draw once. Refuse (stop and report) if any artefact of an earlier draw or generation exists while seed.json does not."""
+    att, data = cfg["att"], cfg["data"]; seed_file = att / "seed.json"
+    if not seed_file.exists():
+        found = [att / "seed.json.tmp", att / "stages/generate.done", att / "gen-info.json", att / "gen-command.txt", att / "logs/gen.log", data, *DATAROOT.glob(data.name + "*")]
+        found = sorted({str(x) for x in found if x.exists()})
+        ck.need("no prior draw or generation artefacts exist (seed.json is absent: ask the user, never redraw silently)", not found, found=found)
+        lo, hi = cfg["draw_range"]
+        base = secrets.randbelow(hi - lo + 1) + lo
+        dump(seed_file, {"base_seed": base, "rule": "secrets.randbelow(1999000001) + 1000000" if lo == 1000000 else f"secrets.randbelow({hi - lo + 1}) + {lo} (development scratch)", "drawn_utc": utc(), "freeze_commit": FREEZE_COMMIT, "launch_commit": head})
+        fsync_dir(att)
+    cfg["seed0"] = jload(seed_file)["base_seed"]
+    inject("after-seed")
+    ck.need("recorded seed is in its permitted range", cfg["draw_range"][0] <= cfg["seed0"] <= cfg["draw_range"][1], seed=cfg["seed0"])
+
+
 def cohort_pipeline(cfg):
-    att = cfg["att"]; ck = Checks(); t0 = time.time(); (att / "stages").mkdir(parents=True, exist_ok=True)
+    att = cfg["att"]; ck = Checks(); t0 = time.time(); phase = "start"
     head = git_checks(ck, cfg["execute"])
-    meta = {"experiment_id": "C0002-smoke-01" if cfg["smoke"] else "C0002", "attempt": att.name, "non_evidential": cfg["smoke"], "freeze_commit": FREEZE_COMMIT, "freeze_sha256": FREEZE_SHA, "launch_commit": head,
-            "base_seed": cfg["seed0"], "count": cfg["count"], "data_directory": str(cfg["data"]), "runner_sha256": sha(HERE / "run_confirmation.py"), "gen_sh_sha256": sha(GEN_SH)}
-    guard = Guard(att, lambda r: (fail_and_seal(att, r, meta), os._exit(70)), deadline_s=WALL_CAP_S)
+    if not DEV:
+        ck.need("volume is a mount point (before any output)", os.path.ismount(VOLUME))
+    att.mkdir(parents=True, exist_ok=True); lr = att / "launch-records"; lr.mkdir(exist_ok=True)
+    n = 1 + len(list(lr.glob("launch-*"))); ldir = lr / f"launch-{n}"; ldir.mkdir()
+    tee_file = start_tee(ldir / "runner.log"); log(f"launch {n} of {att}; argv {sys.argv}")
+    meta = {"experiment_id": cfg["exp_id"], "attempt": att.name, "launch": n, "non_evidential": cfg["smoke"], "freeze_commit": FREEZE_COMMIT, "freeze_sha256": FREEZE_SHA, "launch_commit": head,
+            "base_seed": cfg["seed0"], "count": cfg["count"], "data_directory": str(cfg["data"]), "runner_sha256": sha(HERE / "run_confirmation.py"), "gen_sh_sha256": sha(GEN_SH), "preflight_label": cfg["pre_label"]}
+    guard = Guard(att, lambda r: (fail_and_seal(att, r, meta, n, ck, tee_file), os._exit(70)), deadline_s=WALL_CAP_S)
     guard.start()
     try:
         store = storage_checks(ck, att)
-        pre = jload(C2 / "preflight-01/preflight.json"); ck.need("preflight-01 passed", pre["all_passed"] is True)
+        pre_path, pre_sha = bind_preflight(ck, cfg["pre_label"]); cfg["pre_path"] = pre_path; meta["preflight_sha256"] = pre_sha
         items = frozen_digest_checks(ck)
-        if not (att / "launch-records/launch-1/environment.json").exists():
-            files = snapshot(att)
-            import numpy, torch
-            dump(att / "launch-records/launch-1/environment.json", {"python": sys.version, "executable": sys.executable, "platform": platform.platform(), "argv": sys.argv, "head": head, "numpy": numpy.__version__, "torch": torch.__version__,
-                                                                    "git_status_porcelain": subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True).stdout, "snapshots": files, "storage": store})
-        if cfg["execute"]:
-            dump_seed = att / "seed.json"
-            if not dump_seed.exists():   # the seed is drawn exactly once and written to disk before generation
-                base = secrets.randbelow(1999000001) + 1000000
-                dump(dump_seed, {"base_seed": base, "rule": "secrets.randbelow(1999000001) + 1000000", "drawn_utc": utc(), "freeze_commit": FREEZE_COMMIT, "launch_commit": head})
-            cfg["seed0"] = jload(dump_seed)["base_seed"]; meta["base_seed"] = cfg["seed0"]
-            ck.need("recorded seed is in the confirmation range", 1000000 <= cfg["seed0"] <= 2000000000, seed=cfg["seed0"])
-        stage_generate(cfg, ck); meta["gen_seconds"] = jload(att / "stages/generate.done")["seconds"]
+        files = snapshot(att, n)
+        import numpy, torch
+        dump(ldir / "environment.json", {"launch": n, "python": sys.version, "executable": sys.executable, "platform": platform.platform(), "argv": sys.argv, "head": head, "numpy": numpy.__version__, "torch": torch.__version__,
+                                         "git_status_porcelain": subprocess.run(["git", "status", "--porcelain"], cwd=REPO, capture_output=True, text=True).stdout, "snapshots": files, "storage": store,
+                                         "preflight_label": cfg["pre_label"], "preflight_sha256": pre_sha})
+        if cfg["draw_range"]:
+            draw_guard_and_seed(cfg, ck, head); meta["base_seed"] = cfg["seed0"]
+        phase = "generate"
+        stage_generate(cfg, ck); meta["gen_seconds"] = jload(att / "stages/generate.done")["seconds"]; inject("after-generate")
         S = load_stack(ck)
+        phase = "data_checks"
         if not (att / "data-checks/data_checks.json").exists():
-            res, graphs, fp = data_checks(cfg, S, ck, strict_ks=cfg["execute"])
+            res, graphs, fp = data_checks(cfg, S, ck, strict_ks=cfg["execute"] or cfg.get("strict_ks", False))
         else:
             res = jload(att / "data-checks/data_checks.json"); _, graphs, _, _ = parse_links(cfg["data"] / "links.bin", cfg["count"], cfg["seed0"]); fp = [fingerprint(e) for e in graphs]
             ck.need("recorded data checks passed", res["checks_1_to_3_passed"] and (res["check_4_passed"] or not cfg["execute"]))
+        phase = "after_data_checks"
         if not (cfg["data"] / "artifact-manifest.json").exists():
             meta["data_manifest_sha256"] = seal_data(cfg, res, graphs, fp)
         else:
@@ -781,41 +888,69 @@ def cohort_pipeline(cfg):
         meta["gen_peak_rss_mib"] = gen_rss_mib(att); meta["guard_peak_tree_rss_mib"] = guard.peak_tree_rss / 2 ** 20; meta["process_peak_rss_mib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20
         meta["total_seconds_this_launch"] = time.time() - t0
         stage_report(cfg, meta)
-        if not (att / "checks-final.json").exists():
-            dump(att / "checks-final.json", {"checks": ck.rows, "meta": meta})
-        if not (att / "artifact-manifest.json").exists():
-            h, nbytes = seal_dir(att, {**meta, "status": "complete"}); log(f"SEALED {att / 'artifact-manifest.json'} {h} bytes {nbytes}")
-            assert nbytes <= OUTPUT_CAP, "output cap"
+        dump(ldir / "checks.json", {"checks": ck.rows, "meta": meta})
+        # final seal: refuse if already sealed; output cap checked before sealing; the runner log is closed first so the seal covers its final bytes
+        if (att / "artifact-manifest.json").exists():
+            raise Fail("attempt already sealed (artifact-manifest.json exists): refusing to seal again")
+        total = sum(p.stat().st_size for d in (att, cfg["data"]) for p in d.rglob("*") if p.is_file() and not p.name.endswith(".tmp"))
+        ck.need("outputs within the 1 GiB cap (before sealing)", total <= OUTPUT_CAP, bytes=total)
+        meta["failed_launch_manifests"] = sorted(x.name for x in att.glob("failed-manifest-launch-*.json")); meta["launches"] = n
+        meta["launch_commits"] = {d.name: jload(d / "environment.json")["head"] for d in sorted(lr.glob("launch-*")) if (d / "environment.json").exists()}
+        log("sealing the attempt directory"); stop_tee(tee_file); tee_file = None
+        h, nbytes = seal_dir(att, {**meta, "status": "complete"}); log(f"SEALED {att / 'artifact-manifest.json'} {h} bytes {nbytes}")
         return meta
     except BaseException as e:
-        if not (att / "FAILED.json").exists():
-            fail_and_seal(att, repr(e) + "\n" + traceback.format_exc(), meta)
+        reason = repr(e) + "\n" + traceback.format_exc()
+        if phase == "data_checks" and (cfg["data"] / "links.bin").exists() and isinstance(e, Fail):
+            try:                                              # a failed data check still seals the data folder (as failed, never as the success manifest)
+                seal_dir(cfg["data"], {"experiment_id": f"C0002-data-{cfg['data'].name}", "status": "failed", "failure": repr(e), "freeze_commit": FREEZE_COMMIT, "base_seed": cfg["seed0"]}, name="failed-data-check-manifest.json")
+            except Exception:
+                traceback.print_exc()
+        fail_and_seal(att, reason, meta, n, ck, tee_file)
         raise
     finally:
         guard.stop_flag = True
+        stop_tee(tee_file)
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     g = ap.add_mutually_exclusive_group(required=True)
-    g.add_argument("--preflight", action="store_true"); g.add_argument("--smoke-draw", action="store_true"); g.add_argument("--execute", action="store_true")
+    g.add_argument("--preflight", action="store_true"); g.add_argument("--smoke-draw", action="store_true"); g.add_argument("--execute", action="store_true"); g.add_argument("--dev-run", action="store_true")
     ap.add_argument("--go-ahead", action="store_true", help="required with --execute: the user's go-ahead for the real draw")
-    ap.add_argument("--label", default=None, help="preflight output directory name (default preflight-01)")
+    ap.add_argument("--preflight-label", required=True, help="the preflight folder under C0002/ (created by --preflight; read and bound to by the other modes)")
+    ap.add_argument("--smoke-label", default=None); ap.add_argument("--smoke-seed", type=int, default=None)
     ap.add_argument("--dev-scratch", default=None, help="development testing only: redirect outputs to this local directory and skip the volume gates (refused with --execute)")
+    ap.add_argument("--dev-inject", default=None, help="development testing only: POINT[:raise|crash], POINT in after-seed, after-generate, after-score-started")
+    ap.add_argument("--dev-count", type=int, default=8)
     a = ap.parse_args()
-    global C2, DATAROOT, DEV
+    global C2, DATAROOT, DEV, INJECT
+    if a.execute and (a.dev_scratch or a.dev_inject or a.dev_run):
+        sys.exit("--dev-scratch / --dev-inject / --dev-run are refused with --execute")
+    if (a.dev_inject or a.dev_run) and not a.dev_scratch:
+        sys.exit("--dev-inject and --dev-run need --dev-scratch")
+    if a.dev_run and not a.dev_scratch:
+        sys.exit("--dev-run needs --dev-scratch")
     if a.dev_scratch:
-        if a.execute:
-            sys.exit("--dev-scratch is refused with --execute")
         C2 = Path(a.dev_scratch) / "C0002"; DATAROOT = Path(a.dev_scratch) / "data"; DEV = True; C2.mkdir(parents=True, exist_ok=True); DATAROOT.mkdir(parents=True, exist_ok=True)
+        if a.dev_inject:
+            pt, _, mode = a.dev_inject.partition(":"); INJECT = (pt, mode or "crash")
+            assert pt in ("after-seed", "after-generate", "after-score-started") and INJECT[1] in ("crash", "raise")
     if a.preflight:
-        preflight(a.label or "preflight-01")
+        preflight(a.preflight_label)
     elif a.smoke_draw:
-        cohort_pipeline({"att": C2 / "smoke-01", "data": DATAROOT / "c0002-smoke-01", "count": 8, "seed0": 300000, "smoke": True, "execute": False})
+        if not a.smoke_label or a.smoke_seed is None or not (300000 <= a.smoke_seed <= 399999):
+            sys.exit("--smoke-draw needs --smoke-label and --smoke-seed in 300000-399999")
+        cohort_pipeline({"att": C2 / a.smoke_label, "data": DATAROOT / f"c0002-{a.smoke_label}", "count": 8, "seed0": a.smoke_seed, "smoke": True, "execute": False, "draw_range": None,
+                         "pre_label": a.preflight_label, "exp_id": f"C0002-{a.smoke_label}"})
+    elif a.dev_run:
+        cohort_pipeline({"att": C2 / "dev-attempt", "data": DATAROOT / "dev-confirmation-02", "count": a.dev_count, "seed0": None, "smoke": True, "execute": False, "draw_range": (300200, 300299),
+                         "pre_label": a.preflight_label, "exp_id": "C0002-dev-scratch"})
     else:
         if not a.go_ahead:
             sys.exit("--execute needs --go-ahead (the user's go-ahead for the real draw)")
-        cohort_pipeline({"att": C2 / "attempt-01", "data": DATAROOT / "confirmation-02", "count": 256, "seed0": None, "smoke": False, "execute": True})
+        cohort_pipeline({"att": C2 / "attempt-01", "data": DATAROOT / "confirmation-02", "count": 256, "seed0": None, "smoke": False, "execute": True, "draw_range": (1000000, 2000000000),
+                         "pre_label": a.preflight_label, "exp_id": "C0002"})
 
 
 if __name__ == "__main__":

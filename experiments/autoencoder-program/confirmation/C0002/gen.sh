@@ -11,10 +11,11 @@ src="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 gen="$(cd "$src/../../experiments/E0039" && pwd -P)/generate.jl"
 cs='/Users/fabian/Desktop/Local Calculations/git_projects/Causal Sets/CausalSets.jl'
 commit=67c21ae2f462326e6a27aa8470f06c466da59cbe; tree=803a38246018b0ad3114c8a6491940e60b1e9a23
-jc="$HOME/.cache/quantumgrav-c0002-julia"; julia=/Users/fabian/.juliaup/bin/julia; threads=4
+jc="$HOME/.cache/quantumgrav-c0002-julia"; julia=/Users/fabian/.julia/juliaup/julia-1.13.2+0.x64.apple.darwin14/Julia-1.13.app/Contents/Resources/julia/bin/julia; threads=4   # pinned to the 1.13.2 binary E0079 and the smoke runs used (not the juliaup launcher)
 export TMPDIR="$jc/tmp" JULIA_DEPOT_PATH="$jc/depot:$HOME/.julia" JULIA_PKG_OFFLINE=true JULIA_PKG_PRECOMPILE_AUTO=0
 say() { echo "[$(date -u +%H:%M:%S)] $*"; }
 mkdir -p "$jc/depot" "$jc/tmp" "$att/data-checks" "$att/julia_env_record"
+test "$("$julia" --version)" = 'julia version 1.13.2'
 test "$(shasum -a 256 "$gen" | awk '{print $1}')" = 'd7776277183d710a8424b2cf12f2a5ebb41456b70246cdb3f84064590a5e8db3'
 test "$(git -C "$cs" branch --show-current)" = main
 test "$(git -C "$cs" rev-parse "$commit^{tree}")" = "$tree"
@@ -36,7 +37,10 @@ e79="$HOME/.cache/quantumgrav-e0079-julia/env/Manifest.toml"
 if [ -f "$e79" ]; then
   diff <(sed -e 's#quantumgrav-e0079-julia#X#g;/^manifest_format/d;/^project_hash/d' "$e79") <(sed -e 's#quantumgrav-c0002-julia#X#g;/^manifest_format/d;/^project_hash/d' "$jc/env/Manifest.toml") > "$att/julia_env_record/manifest-diff-vs-E0079.txt" && echo identical >> "$att/julia_env_record/manifest-diff-vs-E0079.txt" || true
 fi
-[ -d "$HOME/.cache/quantumgrav-e0079-julia/CausalSets.jl-67c21ae" ] && { diff -r "$HOME/.cache/quantumgrav-e0079-julia/CausalSets.jl-67c21ae" "$dir" > "$att/julia_env_record/export-diff-vs-E0079.txt" && echo identical >> "$att/julia_env_record/export-diff-vs-E0079.txt"; } || true
+# enforced: the export must be identical to E0079's export tree (same generator recipe); any difference or a missing reference stops before the draw
+e79x="$HOME/.cache/quantumgrav-e0079-julia/CausalSets.jl-67c21ae"
+test -d "$e79x" || { echo "E0079 export tree missing: cannot enforce the export comparison"; exit 1; }
+if diff -r "$e79x" "$dir" > "$att/julia_env_record/export-diff-vs-E0079.txt"; then echo identical >> "$att/julia_env_record/export-diff-vs-E0079.txt"; else echo "export tree differs from E0079's"; exit 1; fi
 "$julia" --version | tee "$att/julia-version.txt"
 echo "$threads" > "$att/gen-threads.txt"
 git -C "$cs" rev-parse HEAD > "$att/causalsets-clone-head.txt"; git -C "$cs" branch --show-current > "$att/causalsets-clone-branch.txt"
