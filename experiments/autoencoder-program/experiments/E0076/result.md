@@ -45,11 +45,11 @@ Fragility: the primary is 7.2 SE below the margin, outside the registered 1-SE w
 
 ## Reading
 
-- **The budget step at 0.0005 still pays, but little.** The plan expected +0.0005 to +0.002 over E0073; the result, +0.0011 (resolved, both seeds positive), sits in the middle of that band. The previous 276,480-update step of this lineage, E0073 over E0070 (rate 0.0005 against 0.001 before it), raised mean F1 by about 0.0028 (0.9620315 against 0.9592137, unpaired), so returns are diminishing but not yet zero. At E0073's cutoffs the gain is +0.0006 and unresolved, so about half of it comes with the re-calibrated cutoff (seed 7 moved from 0.62 to 0.65, seed 17 from 0.60 to 0.56).
+- **The budget step at 0.0005 still pays, but little.** The plan expected +0.0005 to +0.002 over E0073; the result, +0.0011 (resolved, both seeds positive), sits in the middle of that band. The previous 276,480-update step of this lineage, E0073 over E0070 (rate 0.0005 against 0.001 before it), raised mean F1 by +0.002818 [0.001414, 0.004220] (graph-paired on H0001's host grids, batch-16 review), so returns are diminishing but not yet zero. At E0073's cutoffs the gain is +0.0006 and unresolved, so about half of it comes with the re-calibrated cutoff (seed 7 moved from 0.62 to 0.65, seed 17 from 0.60 to 0.56).
 - **NLL kept falling.** The EMA development-NLL minimum fell by 0.69 and 0.80 nats against the minimum over looks 0–4,320 (seed 7 / 17), and the raw minimum by 1.09 and 1.32. Look 5,760 lies 0.48 and 0.84 nats (EMA) and 0.35 and 0.53 (raw) below look 4,320. The raw value at look 5,760 (27.80 and 27.44) is well above the raw minimum, so the raw iterate stays noisy at this rate.
 - **End-of-budget dynamics.** Over looks 5,520–5,760 the EMA-NLL slopes were −0.16 and −0.38 nats per 100,000 updates (E0073 over looks 4,080–4,320: −0.33 and −0.31), and the raw slopes −0.01 and −0.57 (E0073 −0.53 and −0.63). The EMA minima lie 111 and 36 looks before the end (E0073: 8 and 32). Seed 7 is flattening; seed 17 is not. Fixed-cutoff EMA F1 slopes per 10,000 updates were +0.00004 (0.52 / 0.58) and +0.00003 (0.54 / 0.64) for seed 7, and +0.000003 and +0.00002 for seed 17 (E0073 recomputed: +0.00003 and +0.00007; +0.00002 and +0.00005). Last-look EMA F1 was 0.9613 / 0.9617 (seed 7) and 0.9632 / 0.9622 (seed 17) at those cutoff pairs. The F1 slopes are near zero: F1 is close to saturating in this lineage even though NLL still falls.
 - **Iterate noise.** EMA − own raw is +0.0003 (unresolved, seeds split), against E0073's +0.0010. The raw secondary, +0.0018 against E0073 raw, is resolved with both seeds positive; E0076 raw (0.9628629) also lies above the incumbent EMA.
-- **Cool-down versus continuation.** E0076 − E0075 is +0.0015, resolved with both seeds positive: continuing at 0.0005 for 276,480 more updates beat cooling E0073's last 69,120 updates to zero. The two differ in budget (1,105,920 against 829,440 updates), so this is not a schedule comparison at equal budget.
+- **Cool-down versus continuation.** E0076 − E0075 is +0.0015, resolved with both seeds positive: continuing at 0.0005 for 276,480 more updates beat cooling E0073's last 69,120 updates to zero on the mean, though more graphs favour E0075 (33 against 30; per-graph median −0.00002). The two differ in budget (1,105,920 against 829,440 updates), so this is not a schedule comparison at equal budget.
 - **Training subset.** At the selected EMA looks, NLL on pool rows 0–63 was 23.43 and 23.89 (E0073 24.13 and 24.78), and on train-extra-03 rows 6,144–6,207 20.88 and 21.29 (E0073 21.42 and 21.76), at about 3,545 and 3,582 presentations per pool graph (E0073 2,876 and 2,864). Training and development NLL fell together, so there is no sign of over-fitting.
 - **End states.** E0076's end states are 7.1% and 8.7% (relative L2, EMA) from E0073's end states (seed 7 / 17), against 1.07% and 1.22% for E0075's cool-down.
 - **Gradients.** Pre-clip gradient norms peaked at 3,076 and 3,937; none exceeded 10⁴. The clip at 1,000 acted on 9,743 and 19,459 of 276,480 updates (3.5% and 7.0%). All values were finite.
@@ -85,7 +85,7 @@ The [plan](plan.md) (SHA-256 `5761053c0cf1d9fbfe1cc10ba86c4589faea7f7ac6c948d134
 The fits ran at 0.259 and 0.260 s per update per process; the padded projection was 95,908 s against the 258,600 s deadline. Peak total RSS was 17.1 GiB (projection 18.15 GiB; cap 56 GiB).
 
 Deviations, all non-evidential:
-- The sources sit directly in `experiments/E0076/`. The runner is E0075's with the schedule hook removed and a dense-state hook added (EMA states archived every 12 looks) (`build_runner.py`).
+- The sources sit directly in `experiments/E0076/`. The runner is E0075's with the schedule hook removed and a dense-state hook added (EMA and raw states archived every 12 looks) (`build_runner.py`).
 - Hard-coded true entries of inherited gate dictionaries were moved to notes fields. The first-update gate was dropped (no schedule); the rate-ratio gate does not apply.
 - The preflight stream gate checked the first two passes, and the full-pool gate was adapted to this record's start state; the post-fit gate covers all 720 passes.
 - The worker removed an empty scratch file `pipeline-status.json.tmp` it had created seconds earlier (`repair-log.json`); no evidence file was affected.
@@ -109,7 +109,7 @@ The coordinator re-verified `E0076/attempt-01/artifact-manifest.json` under `/Vo
 | Seed 7 resumable end state (1,105,920) | `02a2725d7c4b77d2c6a0d481f3ee0186a7278915202f568932b6b2a61431674f` |
 | Seed 17 resumable end state (1,105,920) | `77f14e7517a03c8a0cc3eed416c26b1fccb03bdffec98295b6fd7721582e5804` |
 
-Intermediate resumable states at updates 898,560, 967,680 and 1,036,800 and the dense EMA states are listed in the manifest.
+Intermediate resumable states at updates 898,560, 967,680 and 1,036,800 and the dense EMA and raw states (120 looks each per seed) are listed in the manifest.
 
 | Source (`experiments/E0076/`) | SHA-256 |
 | --- | --- |

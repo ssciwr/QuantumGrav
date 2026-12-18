@@ -45,7 +45,7 @@ Fragility: the primary is 6.5 SE below the margin, outside the registered 1-SE w
 
 ## Reading
 
-- **Halving the rate did not help this segment.** The plan expected −0.0005 to +0.001 over E0076; the result, −0.0005 (unresolved, both seeds negative), sits at the bottom of that band. At E0076's cutoffs the deficit is −0.0010 and resolved, so at a common cutoff the 0.00025 states score below the 0.0005 states. Against the incumbent the gain is +0.0006 at re-calibrated cutoffs and −0.0004 at E0073's (both unresolved): the cutoff moved down on seed 7 (0.62 to 0.51) and on seed 17 (0.60 to 0.55).
+- **Halving the rate did not help this segment.** The plan expected −0.0005 to +0.001 over E0076; the result, −0.0005 (unresolved, both seeds negative), sits at the bottom of that band. At E0076's cutoffs the deficit is −0.0010 and resolved, but those cutoffs are E0076's in-sample optimum, so that contrast favours E0076 by construction (E0077 gives up 0.0005 by not using its own cutoffs); it does not show that the 0.00025 states are worse. Against the incumbent the gain is +0.0006 at re-calibrated cutoffs and −0.0004 at E0073's (both unresolved): the cutoff moved down on seed 7 (0.62 to 0.51) and on seed 17 (0.60 to 0.55).
 - **NLL.** The EMA development-NLL minimum fell by 0.74 and 0.70 nats against the minimum over looks 0–4,320 (seed 7 / 17); against E0076 it is 0.050 lower on seed 7 and 0.101 higher on seed 17, so the lower rate gave no consistent NLL advantage. The raw minimum is 0.226 lower than E0076's on seed 7 and 0.050 higher on seed 17; the raw iterate at look 5,760 is 0.72 (seed 7) and 0.17 (seed 17) nats lower than E0076's, consistent with less iterate noise at the smaller rate.
 - **End-of-budget dynamics.** Over looks 5,520–5,760 the EMA-NLL slopes were −0.20 and −0.25 nats per 100,000 updates (E0076: −0.16 and −0.38), and the EMA minima lie 13 and 49 looks before the end. Fixed-cutoff EMA F1 slopes per 10,000 updates were +0.000002 (0.52 / 0.58) and +0.00005 (0.54 / 0.64) for seed 7 and +0.00009 and +0.00001 for seed 17; raw F1 slopes were all slightly negative. F1 is close to flat in this lineage at either rate.
 - **Iterate noise.** EMA − own raw is +0.0003 (unresolved), as for E0076 (+0.0003). The raw secondary, +0.0012 against E0073 raw, is unresolved (E0076's was +0.0018, resolved).
@@ -105,7 +105,7 @@ The coordinator re-verified `E0077/attempt-01/artifact-manifest.json` under `/Vo
 | Seed 7 resumable end state (1,105,920) | `6cd3022ac83eb1e094e53f0991e10902f6d5a3b77e531d2aa1d06ece265172ed` |
 | Seed 17 resumable end state (1,105,920) | `41ae82cbd5a9ad52ba980fffbd397e70be0ddb27240a08bfd7b7cece7b4d5d26` |
 
-Intermediate resumable states at updates 898,560, 967,680 and 1,036,800 and the dense EMA states are listed in the manifest.
+Intermediate resumable states at updates 898,560, 967,680 and 1,036,800 and the dense EMA and raw states (120 looks each per seed) are listed in the manifest.
 
 | Source (`experiments/E0077/`) | SHA-256 |
 | --- | --- |
