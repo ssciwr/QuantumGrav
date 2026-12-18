@@ -27,3 +27,7 @@ The coordinator confirmed B1 in the code. Fixes go to a worker, then preflight-0
 5. **Teacher-forced NLL** is not computed. The freeze makes it optional.
 6. **Scoring is sequential,** so the parallel memory figure is a projection (10 × whole-process peak of about 0.55 GiB).
 7. **Smoke seeds** 300,001–300,008 (smoke-01) and 300,101–300,108 (smoke-02) are non-evidential and never reused. Scratch resume tests use 300,200–300,299, also outside every reserved range.
+
+## Pre-draw audit 2: CLEARED FOR DRAW
+
+`C0002/pre-draw-audit-2/audit.md` verified the fixes for B1–B3, including negative tests for B2, and found no regression. Its findings R1–R13 are non-blocking. The coordinator ran §8's read-only pre-launch checklist and every item matched. It then launched `--execute --go-ahead --preflight-label preflight-02` once, at 12:19Z. The run sealed complete on the first launch, so the operating rules for a stop were not needed. Base seed 236,036,634 was read from `seed.json` into the coordinator's transcript, per R7. The result is in [result.md](result.md).
